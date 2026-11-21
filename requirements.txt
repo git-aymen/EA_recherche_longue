@@ -1,0 +1,9 @@
+# Python 3.13. Create the environment with:
+#   uv venv .venv --python 3.13 && uv pip install --python .venv -r requirements.txt
+# (or: python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt)
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+pandas==3.1.1
+ipykernel==7.4.0   # to run the notebooks in VS Code or Jupyter
+nbconvert==7.17.2  # to run them from the command line: jupyter nbconvert --execute
