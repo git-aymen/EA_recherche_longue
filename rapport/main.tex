@@ -1,0 +1,197 @@
+% Rapport -- Modèle queue-reactive et simulation de carnet d'ordres
+% Basé sur le gabarit TypographiX (polytechnique.sty), cf. main.tex
+% Documentation : https://gitlab.binets.fr/typographix/polytechnique/-/blob/master/source/polytechnique.pdf
+\documentclass[a4paper]{article}
+
+\usepackage[a4paper, fancysections, titlepage, pagenumber]{polytechnique}
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[hidelinks]{hyperref}
+
+% Figures exportées depuis les notebooks : rapport/figures/
+\graphicspath{{figures/}}
+
+% ---------------------------------------------------------------------------
+% Commandes
+% ---------------------------------------------------------------------------
+\newcommand{\code}[1]{\mbox{\ttfamily\detokenize{#1}}}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\dd}{\mathrm{d}}
+\DeclareMathOperator{\Imb}{Imb}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Définition}[section]
+\theoremstyle{plain}
+\newtheorem{proposition}[definition]{Proposition}
+\theoremstyle{remark}
+\newtheorem*{remarque}{Remarque}
+
+% Bloc "à rédiger", à supprimer au fur et à mesure
+\newcommand{\todo}[1]{\par\noindent\textit{\textcolor{red}{[À rédiger : #1]}}\par}
+
+% ---------------------------------------------------------------------------
+% Page de titre
+% ---------------------------------------------------------------------------
+\author{À compléter}
+\date{\today}
+\title{EA Recherche Longue}
+\subtitle{Simulation \emph{queue-reactive} d'un carnet d'ordres, impact de marché et seuils de trading optimaux}
+\logo{typographix}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Un simulateur de carnet d'ordres n'est utile que s'il réagit aux ordres
+qu'on y envoie comme le ferait le vrai marché. Le modèle
+\emph{queue-reactive} de Huang, Lehalle et Rosenbaum~\cite{huang2015} décrit
+le carnet comme un système de files d'attente dont les intensités
+d'arrivée dépendent de l'état courant du carnet ; Noble, Rosenbaum et
+Souilmi~\cite{noble2026} l'enrichissent pour réduire l'écart entre
+simulation et réalité : dépendance au déséquilibre, horloge en mélange
+et mémoire de l'impact de marché.
+
+Ce rapport présente une implémentation complète de ce modèle, de
+l'estimation des paramètres à la boucle de simulation, et la reproduction
+des principales figures de l'article. Nous y insérons ensuite nos propres
+ordres pour étudier une stratégie alpha à moyenne fréquence, évaluée par
+Monte-Carlo sur des journées de trading simulées, liquidation et impact
+compris. En comparant trois régimes (sans mémoire d'impact, mémoire des
+seuls autres participants, mémoire complète), nous déterminons les seuils
+de trading optimaux et mesurons à quel point le réalisme du simulateur
+modifie les décisions de la stratégie.
+
+\medskip
+\noindent\textbf{Mots-clés :} carnet d'ordres, modèle queue-reactive,
+microstructure, impact de marché, simulation Monte-Carlo, trading optimal.
+\end{abstract}
+
+\subsection*{En bref}
+\begin{description}
+    \item[Modèle.] Carnet représenté par des files $q_{\pm i}$ ; intensités
+    des ordres limites, annulations et ordres au marché fonctions de la
+    taille des files et du déséquilibre.
+    \item[Implémentation.] Moteur Python (\code{qr_engine.py}) : carnet,
+    simulateur événementiel, horloges, noyau d'impact, estimation à partir
+    des données.
+    \item[Reproduction.] Diagnostics et figures de \cite{noble2026}
+    retrouvés en simulation.
+    \item[Application.] Stratégie alpha avec liquidation en fin de journée ;
+    seuils optimaux selon trois régimes de mémoire de l'impact.
+\end{description}
+
+\tableofcontents
+\newpage
+
+% ===========================================================================
+\section{Introduction}
+% ===========================================================================
+\todo{contexte (microstructure, simulation de carnet d'ordres), objectifs,
+plan du rapport.}
+
+% ===========================================================================
+\section{Le modèle queue-reactive}
+% ===========================================================================
+Le modèle queue-reactive, introduit par \cite{huang2015}, décrit le carnet
+d'ordres comme un ensemble de files d'attente dont les intensités
+d'événements dépendent de l'état du carnet. Nous suivons la version
+étendue de \cite{noble2026}.
+
+\subsection{Représentation du carnet}
+\todo{files $q_{\pm i}$, prix en ticks, tailles en MES (\emph{median event size}).}
+
+\subsection{Événements et dynamique}
+\todo{ordres limites, annulations, ordres au marché ; effet de chaque
+événement sur le carnet.}
+
+\subsection{Intensités et déséquilibre}
+\todo{dépendance des intensités au déséquilibre $\Imb$ et aux tailles de files.}
+
+\subsection{Estimation des paramètres}
+\todo{estimation à partir des données, agrégation des messages.}
+
+% ===========================================================================
+\section{Implémentation et simulation}
+% ===========================================================================
+\subsection{Moteur de simulation}
+\todo{architecture de \code{qr_engine.py} : \code{OrderBook}, \code{Simulator},
+\code{Recording}.}
+
+\subsection{Diagnostics}
+\todo{validation de la simulation : distributions des files, spread, rendements.}
+
+\subsection{Horloges}
+\todo{horloge exponentielle vs mélange (\code{MixtureClock}).}
+
+% ===========================================================================
+\section{Reproduction des résultats de l'article}
+% ===========================================================================
+\todo{figures reproduites (\code{09_paper_figures.ipynb}), comparaison avec
+\cite{noble2026}.}
+
+% Exemple d'insertion de figure :
+% \begin{figure}[htbp]
+%     \centering
+%     \includegraphics[width=0.8\textwidth]{nom_figure.pdf}
+%     \caption{Légende.}
+%     \label{fig:nom}
+% \end{figure}
+
+% ===========================================================================
+\section{Impact de marché}
+% ===========================================================================
+\todo{noyau d'impact, mémoire $\phi$, vraisemblance ; résultats de
+\code{07_impact.ipynb}.}
+
+% ===========================================================================
+\section{Ordres propres et stratégie}
+% ===========================================================================
+\subsection{Insertion d'ordres propres dans le simulateur}
+\todo{\code{Order}, \code{Strategy} ; résultats de \code{08_own_orders.ipynb}.}
+
+\subsection{Stratégie alpha à moyenne fréquence}
+\todo{signal Ornstein--Uhlenbeck, règle de trading à seuils.}
+
+% ===========================================================================
+\section{Seuils optimaux}
+% ===========================================================================
+\subsection{Protocole Monte-Carlo}
+\todo{journée de 10h00 à 15h30, liquidation en fin de journée, nombres
+aléatoires communs.}
+
+\subsection{Trois régimes de mémoire}
+\todo{sans mémoire, mémoire des autres traders uniquement, mémoire complète.}
+
+\subsection{Résultats}
+\todo{P\&L en fonction des seuils, seuils optimaux par régime.}
+
+% ===========================================================================
+\section{Conclusion}
+% ===========================================================================
+\todo{bilan, limites, pistes.}
+
+% ===========================================================================
+\begin{thebibliography}{9}
+\bibitem{huang2015}
+W.~Huang, C.-A.~Lehalle, M.~Rosenbaum.
+\newblock Simulating and analyzing order book data: the queue-reactive model.
+\newblock \emph{Journal of the American Statistical Association}, 110(509):107--122, 2015.
+
+\bibitem{noble2026}
+% TODO : compléter le prénom du premier auteur et la revue / référence arXiv
+Noble, M.~Rosenbaum, S.~Souilmi.
+\newblock Bridging the reality gap in limit order book simulation.
+\newblock 2026.
+\end{thebibliography}
+
+\end{document}
