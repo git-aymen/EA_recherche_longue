@@ -1,0 +1,7 @@
+Data sources for the engine, kept apart from the model (qr_engine.py) and the analysis (paper_repro.py, strategy_mc.py).
+
+toy.py               invented parameter tables (toy_params, toy_mixture), used by notebooks 03 to 08
+reference_market.py  the synthetic market that stands in for real data (reference_day, TICKERS), used by notebooks 09 and 10
+
+Nothing here is market data: the synthetic market is generated in memory when a notebook runs.
+A loader for real data would go in this folder.
