@@ -9,5 +9,3 @@ __pycache__/
 *.synctex.gz
 *.fls
 *.fdb_latexmk
-# cached simulation results for the report figures (rapport/make_figures.py)
-rapport/figures/resultats.pkl

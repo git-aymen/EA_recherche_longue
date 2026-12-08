@@ -1,7 +1,6 @@
-% Rapport à mi-parcours -- simulateur queue-reactive de carnet d'ordres et seuils de trading optimaux
+% Rapport à mi-parcours : un simulateur réactif de carnet d'ordres pour apprendre des stratégies de trading
 % Gabarit TypographiX (polytechnique.sty)
-% Figures : produites par les carnets notebooks/09_paper_figures.ipynb et notebooks/10_optimal_thresholds.ipynb
-%           (fonction save), qui les écrivent dans rapport/figures/
+% Figures : enregistrées dans figures/ par les carnets notebooks/09 et notebooks/10
 \documentclass[a4paper]{article}
 
 \usepackage[a4paper, fancysections, titlepage, pagenumber]{polytechnique}
@@ -13,12 +12,11 @@
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{caption}
-\usepackage{subcaption}
 \usepackage{enumitem}
 \usepackage[locale=FR, group-minimum-digits=4, separate-uncertainty=true]{siunitx}
 \usepackage[french, ruled, vlined, linesnumbered]{algorithm2e}
 \usepackage{tikz}
-\usetikzlibrary{patterns, positioning, arrows.meta}
+\usetikzlibrary{patterns, positioning, arrows.meta, decorations.pathreplacing}
 \usepackage[hidelinks]{hyperref}
 \usepackage[french, nameinlink]{cleveref}
 
@@ -37,13 +35,17 @@
 \newcommand{\qmax}{q_{\max}}
 \newcommand{\PnL}{P\&L}
 \DeclareMathOperator{\Imb}{Imb}
+\DeclareMathOperator{\sgn}{sgn}
 
 \theoremstyle{definition}
 \newtheorem{definition}{Définition}[section]
 \theoremstyle{plain}
 \newtheorem{proposition}[definition]{Proposition}
+\newtheorem{theoreme}[definition]{Théorème}
 \newtheorem{lemme}[definition]{Lemme}
+\crefname{definition}{définition}{définitions}
 \crefname{proposition}{proposition}{propositions}
+\crefname{theoreme}{théorème}{théorèmes}
 \crefname{lemme}{lemme}{lemmes}
 
 % Dessin d'une file du carnet : position (en ticks), taille, couleur, étiquette
@@ -72,31 +74,40 @@
 \author{À compléter}
 \date{Rapport à mi-parcours --- \today}
 \title{EA Recherche Longue}
-\subtitle{Un simulateur \emph{queue-reactive} de carnet d'ordres\\pour l'apprentissage de stratégies de trading}
+\subtitle{Apprendre à trader sans manipuler le marché :\\un simulateur réactif de carnet d'ordres}
 \logo{typographix}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Nous voulons, à terme, entraîner des agents d'apprentissage par renforcement
-à découvrir des stratégies de trading, sans recourir à des manipulations de
-marché, puis les évaluer sur données réelles. Un tel agent apprend dans un
-simulateur, qui doit réagir à ses ordres comme le ferait le marché : sinon,
-l'agent apprend à exploiter les défauts du simulateur plutôt que le marché.
+Ce projet vise à entraîner des agents d'apprentissage par renforcement à
+découvrir des stratégies de trading, en leur interdisant les manipulations
+de marché, puis à évaluer ces stratégies sur données réelles. Un tel agent
+apprend dans un simulateur, et ce qu'il apprend dépend de la manière dont le
+simulateur réagit à ses ordres. Ce rapport présente la première moitié du
+travail : le simulateur.
 
-Ce rapport présente la première moitié du travail. Nous partons du modèle
-\emph{queue-reactive} de Huang, Lehalle et Rosenbaum~\cite{huang2015} et de
-sa version récente due à Noble, Rosenbaum et Souilmi~\cite{noble2026}, que
-nous avons implémentée intégralement. Faute de données de marché, nous
-validons la chaîne estimer--simuler--valider sur un marché de référence
-synthétique, en corrigeant au passage deux biais des estimateurs de
-l'article. Enfin, nous optimisons par Monte-Carlo la stratégie à seuils de
-l'article : sans mémoire de l'impact, son \PnL{} croît linéairement avec la
-position autorisée et le problème d'optimisation n'a pas de solution ; dès
-que les transactions de la stratégie alimentent la mémoire, un optimum
-intérieur apparaît, que nous expliquons et que nous mesurons hors
-échantillon.
+Nous partons du modèle \emph{queue-reactive} de Huang, Lehalle et
+Rosenbaum, qui décrit le carnet d'ordres comme un système de files
+d'attente, et montrons qu'il définit pour un agent un problème mal posé :
+faute de mémoire, l'impact d'un achat est permanent, un aller-retour ne
+coûte rien au-delà du spread, et le gain croît linéairement avec la taille
+des positions. Une mémoire de l'impact qui enregistre les transactions de
+l'agent rend au contraire le problème bien posé, et la même propriété
+interdit les allers-retours rentables par le seul impact, une forme de
+manipulation. Le modèle récent de Noble, Rosenbaum et Souilmi possède cette
+mémoire. Nous l'avons implémenté intégralement, avons corrigé deux biais de
+ses estimateurs, et avons validé la chaîne estimer--simuler--valider sur un
+marché de référence synthétique, faute de données. Enfin, l'optimisation par
+Monte-Carlo d'une stratégie à seuils confirme l'analyse : sans mémoire, la
+meilleure position est la plus grande autorisée ; avec mémoire, un optimum
+intérieur apparaît, que nous mesurons hors échantillon.
+
+\medskip
+\noindent\textbf{Mots-clés :} carnet d'ordres, modèle queue-reactive, impact
+de marché, manipulation, courses de latence, Monte-Carlo, apprentissage par
+renforcement.
 \end{abstract}
 
 \tableofcontents
@@ -104,120 +115,513 @@ intérieur apparaît, que nous expliquons et que nous mesurons hors
 
 % ===========================================================================
 \section{Introduction}
+\label{sec-intro}
 % ===========================================================================
 
-\paragraph{Objectif.}
-Le projet vise à entraîner des agents d'apprentissage par renforcement à
-concevoir des stratégies de trading. Un tel agent apprend par essais et
-erreurs sur des millions d'épisodes, donc dans un simulateur. Rejouer des
-données historiques ne convient pas : le marché rejoué ne réagit pas aux
-ordres de l'agent, et l'agent apprend à exploiter cette absence de réaction,
-typiquement en prenant des positions aussi grandes que possible. Un
-simulateur utile doit réagir aux ordres de l'agent immédiatement (par la
-consommation des files et la réaction des autres participants), dans la
-durée (par une mémoire du flux qui produit l'impact de marché observé), et
-face à la concurrence (un ordre envoyé en réaction à un signal visible de
-tous peut perdre la course contre les autres).
+\subsection{Le problème}
 
-\paragraph{Une contrainte.}
-Cette réactivité est à double tranchant : si les autres participants
-réagissent à l'état du carnet, un agent peut apprendre à manipuler cet état,
-par exemple par \emph{spoofing} (placer de gros ordres sans intention de les
-voir exécutés pour déséquilibrer le carnet, puis les annuler). L'agent devra
-donc être contraint, et le simulateur ne doit pas offrir de profit
-\og gratuit\fg{} par manipulation. Nous verrons que, pour les transactions,
-c'est précisément ce que garantit une mémoire d'impact bien calibrée
-(\cref{sec-malpose}, \cref{ann-allerretour}).
+Une stratégie de trading décide, au fil de l'eau, quand acheter, quand
+vendre et en quelle quantité. L'apprentissage par
+renforcement~\cite{sutton2018} propose de faire découvrir une telle
+stratégie par un \emph{agent} : à chaque instant, l'agent observe un état
+$s_t$ (l'état du marché, sa position, un signal), choisit une action $a_t$
+(envoyer un ordre, ou attendre), reçoit une récompense $r_t$ (la variation
+de sa richesse), et cherche une politique, c'est-à-dire une règle
+$s \mapsto a$, qui maximise l'espérance de la somme de ses récompenses. Il
+apprend par essais et erreurs, sur des millions d'épisodes : il ne peut le
+faire que dans un \emph{simulateur} de marché.
 
-\paragraph{Données.}
-La démarche visée est celle de~\cite{noble2026} : estimer le modèle sur
-données de marché, vérifier qu'il en reproduit les faits stylisés, puis
-évaluer les stratégies hors échantillon. \textbf{Nous ne disposons pas
-encore de données de marché} : tous les résultats sont obtenus sur un marché
-de référence synthétique qui tient lieu de données (\cref{sec-reference}).
-Ils valident la chaîne de traitement et le comportement du simulateur, pas
-un actif réel.
+Tout ce que l'agent apprend dépend alors de la manière dont le simulateur
+réagit à ses ordres, et il y a deux façons d'échouer.
+\begin{itemize}
+  \item \emph{Un simulateur qui ne réagit pas.} Rejouer des données
+    historiques est la solution la plus simple, mais le marché rejoué ignore
+    les ordres de l'agent : un gros achat est exécuté aux prix historiques,
+    sans faire monter le prix. L'agent apprend alors à prendre des positions
+    aussi grandes que possible, et ses gains n'existent que dans le
+    simulateur.
+  \item \emph{Un simulateur qui réagit de façon exploitable.} Si les
+    participants simulés réagissent à l'état du marché, l'agent peut
+    apprendre à manipuler cet état pour les faire trader dans le sens qui
+    l'arrange. Ces manipulations sont illégales (\cref{sec-intro-manip}) et
+    leurs profits peuvent n'être qu'un artefact du modèle.
+\end{itemize}
+Le projet a donc trois volets : construire un simulateur dont les réactions
+sont réalistes ; y entraîner des agents sous des contraintes qui excluent
+les manipulations ; évaluer les stratégies obtenues sur données réelles. Ce
+rapport à mi-parcours porte sur le premier volet, et sur une première
+stratégie, paramétrique, qui servira de point de comparaison aux agents.
 
-\paragraph{Travail réalisé.}
-À mi-parcours :
+\subsection{Le carnet d'ordres}
+\label{sec-intro-carnet}
+
+Sur les marchés d'actions électroniques, les prix se forment dans un
+\emph{carnet d'ordres à cours limité} (\emph{limit order book},
+\cref{fig-lob}). Les prix y sont restreints à une grille dont le pas est le
+\emph{tick}, un cent pour les actions américaines considérées ici. Trois
+types d'événements modifient le carnet :
+\begin{itemize}
+  \item un \emph{ordre limite} propose d'acheter (ou de vendre) une quantité
+    à un prix donné ; il attend dans la \emph{file} de ce prix, où les ordres
+    sont servis dans leur ordre d'arrivée ;
+  \item une \emph{annulation} retire un ordre limite encore en attente ;
+  \item un \emph{ordre au marché} achète (ou vend) immédiatement au meilleur
+    prix disponible en face, en consommant la file correspondante : c'est une
+    \emph{transaction}.
+\end{itemize}
+Le meilleur prix d'achat (\emph{bid}) et le meilleur prix de vente
+(\emph{ask}) encadrent le \emph{spread} ; leur moyenne est le
+\emph{mi-prix}, que nous appelons simplement le prix. Pour les actions dites
+\og à grand tick\fg{}, le spread vaut presque toujours un tick : le prix ne
+bouge que lorsqu'une des deux meilleures files est entièrement consommée ou
+annulée, et l'essentiel de l'information est dans les \emph{tailles} des
+files. C'est ce qui rend naturelle une modélisation du carnet comme un
+système de files d'attente, celle des deux modèles étudiés ici. Les données
+correspondantes sont le flux des messages de la bourse, horodatés à la
+nanoseconde ; un modèle de carnet décrit la loi du prochain message sachant
+l'état du carnet.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.15cm, y=0.2cm, >={Stealth[length=2mm]}]
+  % files acheteuses
+  \foreach \i/\v in {0/4, 1/7, 2/9, 3/6}
+    \fill[bleu] (\i-0.3,0) rectangle (\i+0.3,\v);
+  % ordre limite qui rejoint la file à 29,99
+  \draw[bleu, dashed, thick] (1.7,9) rectangle (2.3,11.5);
+  % meilleure file vendeuse, dont 3 unités sont consommées
+  \fill[orange] (3.7,0) rectangle (4.3,2);
+  \fill[pattern=north east lines, pattern color=orange] (3.7,2) rectangle (4.3,5);
+  \draw[orange] (3.7,2) rectangle (4.3,5);
+  % autres files vendeuses ; à 30,03, 2 unités sont annulées
+  \fill[orange] (4.7,0) rectangle (5.3,8);
+  \fill[orange] (5.7,0) rectangle (6.3,6);
+  \draw[orange, dashed] (5.7,6) rectangle (6.3,8);
+  \draw[orange] (5.78,6.3) -- (6.22,7.7) (5.78,7.7) -- (6.22,6.3);
+  \fill[orange] (6.7,0) rectangle (7.3,3);
+  % axe des prix
+  \draw[gray] (-0.6,0) -- (7.6,0);
+  \node[below, font=\scriptsize] at (0,0) {29,97};
+  \node[below, font=\scriptsize] at (1,0) {29,98};
+  \node[below, font=\scriptsize] at (2,0) {29,99};
+  \node[below, font=\scriptsize] at (3,0) {30,00};
+  \node[below, font=\scriptsize] at (4,0) {30,01};
+  \node[below, font=\scriptsize] at (5,0) {30,02};
+  \node[below, font=\scriptsize] at (6,0) {30,03};
+  \node[below, font=\scriptsize] at (7,0) {30,04};
+  \node[right, font=\scriptsize, text=gray] at (7.6,0) {prix (\$)};
+  \draw[decorate, decoration={brace, mirror, amplitude=3pt}] (3,-3.2) -- (4,-3.2)
+    node[midway, below=3pt, font=\scriptsize] {spread : 1 tick};
+  % mi-prix et côtés
+  \draw[gray, dashed] (3.5,0) -- (3.5,16);
+  \node[above, font=\scriptsize, text=gray] at (3.5,16) {mi-prix 30,005};
+  \node[font=\small, text=bleu] at (1.5,15) {acheteurs (\emph{bid})};
+  \node[font=\small, text=orange] at (5.6,15) {vendeurs (\emph{ask})};
+  % annotations
+  \node[font=\scriptsize, align=right, anchor=east] (lo) at (1.2,12.5)
+    {ordre limite d'achat à 29,99 :\\rejoint la file, derrière les autres};
+  \draw[->] (lo.east) -- (1.68,11);
+  \node[font=\scriptsize, align=left, anchor=west] (mo) at (4.6,11.5)
+    {ordre au marché : achat de 3,\\consomme la meilleure file vendeuse};
+  \draw[->] (mo.west) -- (4.15,5.3);
+  \node[font=\scriptsize, anchor=west] (an) at (6.55,7.0) {annulation de 2};
+  \draw[->] (an.west) -- (6.34,7.0);
+\end{tikzpicture}
+\caption{Un carnet d'ordres. Chaque barre est la file des ordres en attente
+à un prix (hauteur : quantité). Les acheteurs attendent sous le mi-prix, les
+vendeurs au-dessus. Si l'achat au marché avait porté sur plus de 5 unités, il
+aurait vidé la meilleure file vendeuse et le meilleur prix vendeur serait
+passé à 30,02 : c'est ainsi que le prix bouge.}
+\label{fig-lob}
+\end{figure}
+
+\subsection{Impact de marché et manipulation}
+\label{sec-intro-manip}
+
+\paragraph{Impact.}
+Un investisseur qui veut acheter une grande quantité la fractionne en de
+nombreux petits ordres, exécutés sur des minutes ou des heures : c'est un
+\emph{métaordre}. Ses achats consomment la liquidité offerte et font monter
+le prix : c'est l'\emph{impact de marché}, le principal coût d'une stratégie
+qui traite des volumes importants. Empiriquement~\cite{bouchaud2009},
+l'impact croît de façon concave avec le volume exécuté, à peu près comme sa
+racine carrée, puis, une fois l'exécution terminée, se résorbe en partie : le
+marché garde une \emph{mémoire} du flux passé, qui s'estompe avec le temps.
+Nous verrons que cette mémoire est décisive pour l'apprentissage.
+
+\paragraph{Manipulation.}
+Le \emph{spoofing} consiste à placer de gros ordres limites sans intention de
+les voir exécutés, pour faire croire à une pression acheteuse (ou
+vendeuse), inciter les autres participants à trader dans ce sens, puis à
+annuler ces ordres. Il est interdit aux États-Unis par le Dodd--Frank
+Act~\cite{doddfrank} et dans l'Union européenne par le règlement sur les abus
+de marché~\cite{mar2014}. Une forme plus élémentaire de manipulation
+n'utilise que des transactions : un \emph{aller-retour}, acheter puis
+revendre de sorte que la position finale soit nulle, qui rapporte en moyenne
+alors qu'aucune information ne prédit le prix. Un tel gain ne peut venir que
+de l'effet de l'agent sur le prix, et l'agent pourrait le multiplier en
+répétant ou en grossissant l'opération. Huberman et
+Stanzl~\cite{huberman2004} appellent ce phénomène \emph{manipulation de
+prix} et montrent qu'un modèle d'impact raisonnable doit l'exclure ;
+Gatheral~\cite{gatheral2010} en tire des contraintes sur la forme de
+l'impact. Pour nous, la conséquence est directe : un agent d'apprentissage
+trouvera tout aller-retour rentable que le simulateur autorise. Le
+simulateur doit donc les exclure, et l'apprentissage devra être contraint
+pour exclure le spoofing.
+
+\subsection{Démarche et contributions}
+\label{sec-intro-plan}
+
+Le simulateur suit le modèle \emph{queue-reactive} de Noble, Rosenbaum et
+Souilmi~\cite{noble2026}, version récente de celui de Huang, Lehalle et
+Rosenbaum~\cite{huang2015}. La démarche visée est celle de~\cite{noble2026} :
+estimer le modèle sur des données de carnet, vérifier qu'il en reproduit les
+faits stylisés, puis évaluer les stratégies hors échantillon.
+\textbf{Nous ne disposons pas encore de données de marché} : tous les
+résultats de ce rapport sont obtenus sur un marché de référence synthétique
+qui tient lieu de données (\cref{sec-reference}). Ils valident la chaîne de
+traitement et le comportement du simulateur, pas un actif réel.
+
+À mi-parcours, nos contributions sont les suivantes :
 \begin{enumerate}[label=(\roman*)]
-  \item nous avons étudié le modèle queue-reactive, de sa version
-    originale~\cite{huang2015} à celle de~\cite{noble2026}
-    (\cref{sec-modele}) ;
-  \item nous l'avons implémenté en Python, validé brique par brique, et
-    rendu cohérent en corrigeant deux biais des estimateurs
+  \item un argument, élémentaire mais central pour la suite, qui montre
+    pourquoi le modèle original pose à un agent un problème
+    d'optimisation \emph{mal posé}, et à quelles conditions une mémoire de
+    l'impact le rend bien posé tout en excluant les allers-retours rentables
+    (\cref{sec-malpose}) ;
+  \item une implémentation complète du modèle de~\cite{noble2026}, testée
+    brique par brique, avec la correction de deux biais de ses estimateurs
     (\cref{sec-implementation}) ;
-  \item nous avons reproduit les résultats de~\cite{noble2026} sur un marché
-    de référence synthétique (\cref{sec-resultats}) ;
-  \item nous avons optimisé par Monte-Carlo la stratégie à seuils
-    de~\cite[\S5.1]{noble2026} dans quatre versions du marché, ce qui teste
-    une propriété indispensable du simulateur : que le problème
-    d'optimisation y soit bien posé (\cref{sec-strategie}).
+  \item la reproduction des résultats de~\cite{noble2026} sur le marché de
+    référence (\cref{sec-resultats}) ;
+  \item l'optimisation par Monte-Carlo d'une stratégie à seuils dans quatre
+    versions du marché, qui confirme l'argument (i) et fournit une stratégie
+    de référence mesurée hors échantillon (\cref{sec-strategie}).
 \end{enumerate}
-La \cref{sec-conclusion} décrit la suite. Les démonstrations sont en annexe.
+La \cref{sec-hlr} présente le modèle original et la \cref{sec-malpose}
+explique pourquoi il ne suffit pas ; la \cref{sec-nrs} présente le modèle
+récent, puis viennent notre implémentation, ses résultats et la stratégie.
+La \cref{sec-conclusion} décrit la suite. Les démonstrations qui ne sont pas
+nécessaires à la lecture sont en annexe.
 
 % ===========================================================================
-\section{Le modèle queue-reactive}
-\label{sec-modele}
-% ===========================================================================
-
-\subsection{Le modèle original et ses limites}
+\section{Le modèle queue-reactive original}
 \label{sec-hlr}
+% ===========================================================================
 
-Huang, Lehalle et Rosenbaum~\cite{huang2015} décrivent le carnet autour d'un
-prix de référence par les tailles des $2K$ files les plus proches,
-$X(t) = (q_{-K}, \dots, q_{-1}, q_1, \dots, q_K) \in \N^{2K}$, exprimées en
-unités de taille moyenne d'événement. Le carnet est un processus de sauts
-markovien : chaque file $q_i$ grossit d'une unité au taux $f_i(q)$ (ordres
-limites) et diminue au taux $g_i(q)$ (annulations et transactions).
-L'hypothèse qui donne son nom au modèle est que ces intensités dépendent de
-l'état du carnet : les participants \emph{réagissent} aux files. Si les
-grandes files tendent à décroître et si le flux entrant est borné, le
-processus est ergodique~\cite[théorème~2.1]{huang2015}, par un critère de
-Foster--Lyapunov~\cite{meyn1993}. Dans le modèle~III, le prix de référence
-bouge d'un tick avec probabilité $\theta$ quand une meilleure file est vidée,
-et, avec probabilité $\theta^{\mathrm{reinit}}$, tout le carnet est retiré
-selon sa loi stationnaire pour représenter l'information exogène : sans ce
-mécanisme, la volatilité produite par la seule dynamique des files est très
-inférieure à celle observée (\SI{5}{bp} contre \SI{14}{bp} pour France
-Télécom dans~\cite{huang2015}).
+Huang, Lehalle et Rosenbaum~\cite{huang2015} modélisent le carnet d'un actif
+à grand tick comme un système de files d'attente dont les flux d'entrée et de
+sortie dépendent de l'état du carnet. C'est le socle du modèle récent ; nous
+en présentons le cadre, les propriétés qui comptent pour la suite et la
+façon de l'estimer.
 
-Pour entraîner un agent, ce modèle a cinq limites, qui sont exactement
-celles que corrige~\cite{noble2026} :
+\subsection{Le carnet comme processus de Markov}
+
+Autour d'un prix de référence $p_{\mathrm{ref}}$, le carnet est décrit par
+les tailles des $2K$ files les plus proches,
+\[
+  X(t) = \bigl(q_{-K}(t), \dots, q_{-1}(t), q_1(t), \dots, q_K(t)\bigr) \in \N^{2K},
+\]
+où $q_{-i}$ (resp.\ $q_i$) est la file située à $i - \tfrac12$ ticks sous
+(resp.\ au-dessus de) $p_{\mathrm{ref}}$. Les tailles sont exprimées en
+unités de taille moyenne d'événement, de sorte que chaque événement modifie
+une file d'une unité. $X$ est un processus de sauts markovien : dans l'état
+$q$, il attend un temps exponentiel de paramètre
+$\sum_i \bigl(f_i(q) + g_i(q)\bigr)$, puis passe en $q + e_i$ ou $q - e_i$
+($e_i$ désignant le $i$-ième vecteur de base) avec une probabilité
+proportionnelle à l'intensité correspondante :
+\[
+  q \longrightarrow q + e_i \ \text{ au taux } f_i(q),
+  \qquad
+  q \longrightarrow q - e_i \ \text{ au taux } g_i(q),
+\]
+où $f_i$ est l'intensité des arrivées d'ordres limites dans la file $q_i$
+et $g_i$ celle des départs (annulations et transactions). L'hypothèse qui
+donne son nom au modèle est que ces intensités dépendent de l'état du
+carnet : les participants \emph{réagissent} aux files. Par exemple,
+l'intensité des ordres au marché décroît nettement avec la taille de la
+meilleure file : on se précipite sur la liquidité quand elle se raréfie.
+
+\subsection{Trois modèles emboîtés}
+
+\begin{itemize}
+  \item \emph{Modèle I} : les files sont indépendantes et les intensités de
+    $q_i$ ne dépendent que de $q_i$. Chaque file est alors un processus de
+    naissance et de mort, qui monte au taux $\lambda^L(n)$ (ordres limites)
+    et descend au taux $\mu(n)$ (annulations et transactions) quand elle
+    vaut $n$. Sa loi stationnaire est explicite,
+    $\pi(n) \propto \prod_{j=0}^{n-1} \lambda^L(j)/\mu(j+1)$
+    (\cref{ann-ergodicite}).
+  \item \emph{Modèle II} : les intensités dépendent aussi des autres files,
+    en particulier du couple des meilleures files $(q_{-1}, q_1)$. Il faut
+    alors regrouper les tailles en classes grossières pour avoir assez
+    d'observations par état.
+  \item \emph{Modèle III}, le modèle queue-reactive proprement dit : le prix
+    de référence bouge. Lorsqu'une meilleure file est vidée, $p_{\mathrm{ref}}$
+    se déplace d'un tick avec probabilité $\theta^{\mathrm{prix}}$ et les
+    files sont réindexées. Avec probabilité $\theta^{\mathrm{reinit}}$, tout
+    le carnet est en outre retiré selon sa loi stationnaire autour du nouveau
+    prix, pour représenter l'arrivée d'information extérieure. Sans ce second
+    mécanisme, la volatilité produite par la seule dynamique des files est
+    très inférieure à la volatilité observée : \SI{5}{bp} contre \SI{14}{bp}
+    pour France Télécom dans~\cite{huang2015}.
+\end{itemize}
+
+\subsection{Ergodicité et estimation}
+
+Deux propriétés du cadre général servent dans la suite. La première est
+l'ergodicité : sous deux hypothèses naturelles, le processus converge vers
+une unique loi stationnaire.
+
+\begin{theoreme}[\cite{huang2015}, théorème 2.1]
+\label{thm-ergodicite}
+Supposons $X$ irréductible sur $\N^{2K}$ et
+\begin{enumerate}[label=(\roman*)]
+  \item (les grandes files décroissent) il existe $C \in \N$ et $\delta > 0$
+    tels que $f_i(q) - g_i(q) < -\delta$ pour tout $i$ et tout $q$ avec
+    $q_i > C$ ;
+  \item (le flux entrant est borné) il existe $H > 0$ tel que
+    $\sum_i f_i(q) \leq H$ pour tout $q$.
+\end{enumerate}
+Alors $X$ admet une unique loi invariante $\pi$, et la loi de $X(t)$
+converge vers $\pi$ quel que soit l'état initial.
+\end{theoreme}
+
+La démonstration, par un critère de Foster--Lyapunov, est en
+\cref{ann-ergodicite}. Ce résultat justifie deux pratiques : comparer les
+statistiques de long terme d'une simulation (fréquences, volatilité) à celles
+des données, puisqu'elles convergent ; et tirer les files qui apparaissent
+après un mouvement de prix selon leur loi stationnaire, ce que fera le modèle
+récent.
+
+La seconde est l'estimation. Les paramètres s'estiment par maximum de
+vraisemblance, et les estimateurs sont intuitifs : dans chaque état,
+l'intensité totale est l'inverse du temps d'attente moyen, et la probabilité
+de chaque type d'événement est sa fréquence (\cref{ann-mv}). Il faut donc
+beaucoup d'observations par état, ce qui limite la finesse de l'état.
+
+% ===========================================================================
+\section{Un agent dans le modèle original : un problème mal posé}
+\label{sec-malpose}
+% ===========================================================================
+
+Le modèle III réagit aux ordres d'un agent, mais seulement à travers l'état
+instantané des files. Nous montrons que cela ne suffit pas : l'agent y fait
+face à un problème d'optimisation qui n'a pas de solution. L'argument utilise
+un modèle d'impact linéaire volontairement simple ; la \cref{sec-strategie}
+le confirmera par simulation dans le modèle complet.
+
+\subsection{Ce que l'agent optimise}
+
+L'agent échange les quantités signées $x_1, \dots, x_N$ (positives pour un
+achat) aux dates $t_1 < \dots < t_N$ et finit la journée sans position :
+$\sum_i x_i = 0$. Son \PnL{} est l'argent gagné sur ces échanges. Pour
+étudier la \emph{taille} de sa stratégie, considérons la famille obtenue en
+multipliant toutes les quantités par un facteur $\mu > 0$, aux mêmes dates :
+en pratique, $\mu$ représente la position maximale autorisée et la taille des
+ordres. Notons $J(\mu)$ le \PnL{} espéré de la stratégie de taille $\mu$.
+
+\begin{definition}
+\label{def-bienpose}
+Le choix de la taille est \emph{bien posé} si $J$ atteint son maximum en un
+$\mu^\ast$ fini, qui ne dépend pas des bornes imposées à $\mu$. Il est
+\emph{mal posé} si $J$ croît jusqu'à la borne : la meilleure taille est
+alors \og la plus grande permise\fg{}.
+\end{definition}
+
+Dans un simulateur où le problème est mal posé, la politique apprise est
+dictée par les limites arbitraires imposées à l'agent, pas par le marché, et
+ses gains croissent sans limite avec elles : c'est exactement l'illusion
+décrite en \cref{sec-intro}.
+
+\subsection{Un modèle linéaire de l'impact}
+
+Dans un modèle de \emph{propagateur}~\cite{gatheral2010}, le
+prix subi par l'agent est
+\[
+  P_t = P^0_t + \sum_{t_j < t} K(t - t_j)\, x_j ,
+\]
+où $P^0$ est le prix qu'il y aurait eu sans lui et $K(t)$ la réponse du prix,
+au bout d'un temps $t$, à une transaction d'une unité. La $i$-ième transaction
+est payée $P_{t_i} + \tfrac12 K(0)\, x_i + h \sgn(x_i)$ : le prix courant, la
+moitié de son propre impact immédiat et le demi-spread $h$.
+
+\begin{lemme}
+\label{lem-decomposition}
+Avec $Y_k = \sum_{i \leq k} x_i$ la position après la $k$-ième transaction,
+\[
+  \text{\PnL} \;=\; \underbrace{\sum_{k=1}^{N-1} Y_k \bigl(P^0_{t_{k+1}} - P^0_{t_k}\bigr)}_{\text{gain d'information}}
+  \;-\; \underbrace{\tfrac12\, x^\top M x}_{\text{coût d'impact}}
+  \;-\; \underbrace{h \textstyle\sum_i |x_i|}_{\text{coût du spread}},
+  \qquad M_{ij} = K(|t_i - t_j|).
+\]
+\end{lemme}
+
+La démonstration est en \cref{ann-allerretour}. Le premier terme est le gain
+d'une position $Y_k$ tenue pendant que le prix bouge de lui-même : il n'est
+positif en moyenne que si l'agent dispose d'une information, un signal qui
+prédit $P^0$. Le deuxième est le coût de son propre impact, le troisième celui
+du spread. Pour la stratégie de taille $\mu$, le premier et le troisième
+termes sont proportionnels à $\mu$ et le deuxième à $\mu^2$ :
+\begin{equation}
+  J(\mu) = \mu A - \mu^2 B,
+  \qquad
+  A = \E\Bigl[\sum_k Y_k \bigl(P^0_{t_{k+1}} - P^0_{t_k}\bigr)\Bigr] - h\, \E \sum_i |x_i|,
+  \qquad
+  B = \tfrac12\, \E\bigl[x^\top M x\bigr],
+  \label{eq-J}
+\end{equation}
+les espérances étant prises pour $\mu = 1$. Tout se joue sur le signe de $B$,
+c'est-à-dire sur la forme de la réponse $K$.
+
+\subsection{Sans mémoire, un aller-retour ne coûte rien}
+\label{sec-sansmemoire}
+
+Dans le modèle III, comme dans tout modèle de files dont les intensités ne
+dépendent que de l'état courant, un achat qui vide la meilleure file
+vendeuse fait monter le prix d'un tick, puis la dynamique ne dépend plus que
+du nouvel état du carnet. Rien ne se souvient que le mouvement a été causé
+par un achat, et rien ne ramène le prix : l'impact est \emph{permanent}. En
+première approximation $K(t) \equiv k > 0$ (\cref{fig-noyaux}), et pour tout
+aller-retour
+\[
+  x^\top M x = k \Bigl(\sum_i x_i\Bigr)^2 = 0 .
+\]
+Donc $B = 0$ et $J(\mu) = \mu A$ : si l'agent a un avantage ($A > 0$), son
+\PnL{} espéré croît linéairement avec la taille, et le problème est mal posé.
+L'intuition est simple : l'achat fait monter le prix, la revente le fait
+redescendre d'autant, et l'impact payé à l'aller est récupéré au retour. Nous
+le mesurerons deux fois : un métaordre garde \SI{90}{\percent} de son impact
+cinquante minutes après la fin de son exécution (\cref{sec-defauts}), et le \PnL{} d'une
+stratégie à seuils est proportionnel à la position autorisée
+(\cref{sec-ablation}).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.3cm, y=2.0cm, >={Stealth[length=2mm]}]
+  \draw[->] (0,0) -- (5.4,0) node[below left, font=\scriptsize] {temps $t$ depuis la transaction};
+  \draw[->] (0,0) -- (0,1.3) node[above, font=\scriptsize] {réponse du prix $K(t)$};
+  \draw[orange, thick] (0,1) -- (5,1)
+    node[right, font=\scriptsize, align=left] {permanente : aller-retour gratuit,\\problème mal posé};
+  \draw[bleu, thick, domain=0:5, samples=80] plot (\x, {0.35 + 0.65*exp(-1.1*\x)})
+    node[right, font=\scriptsize, align=left] {transitoire : aller-retour coûteux,\\problème bien posé};
+  \draw[gray, dotted] (0,0.35) -- (5,0.35);
+  \node[left, font=\scriptsize] at (0,0.35) {$k_\infty$};
+  \node[left, font=\scriptsize] at (0,1) {$K(0)$};
+\end{tikzpicture}
+\caption{Deux formes de la réponse du prix à une transaction unitaire. Sans
+mémoire, l'impact reste acquis. Avec une mémoire qui pousse le prix dans
+l'autre sens, il décroît vers une part permanente $k_\infty$ ; seule la part
+transitoire coûte à un aller-retour.}
+\label{fig-noyaux}
+\end{figure}
+
+\subsection{Une mémoire qui rend le problème bien posé}
+\label{sec-bienpose}
+
+Supposons maintenant que le marché se souvienne du flux et ramène le prix :
+la réponse décroît,
+\begin{equation}
+  K(t) = k_\infty + \sum_l a_l\, e^{-\rho_l t},
+  \qquad a_l \geq 0, \quad \rho_l > 0 ,
+  \label{eq-noyau-K}
+\end{equation}
+de $K(0) = k_\infty + \sum_l a_l$ vers sa part permanente $k_\infty$.
+
+\begin{proposition}
+\label{prop-definie}
+Si les $a_l$ sont positifs ou nuls et non tous nuls, alors
+$x^\top M x > 0$ pour tout aller-retour $x \neq 0$, quel que soit
+$k_\infty$. Par conséquent $B > 0$, et si $A > 0$, $J$ atteint son maximum
+en $\mu^\ast = A/(2B)$, avec la valeur $A^2/(4B)$.
+\end{proposition}
+
+La démonstration (\cref{ann-allerretour}) tient en une remarque : pour un
+aller-retour, la part permanente disparaît, puisque $\sum_i x_i = 0$, et
+chaque terme exponentiel donne une forme quadratique définie positive. Une
+grosse position met plus longtemps à se défaire et paie en retour son propre
+impact, d'où un coût quadratique qui finit par l'emporter sur un gain
+linéaire. Trois conséquences guident la suite.
 \begin{enumerate}[label=\arabic*.]
-  \item \textbf{pas de mémoire} : une fois que l'agent s'arrête d'acheter, le
-    carnet évolue comme si rien ne s'était passé, alors que l'impact d'un
-    métaordre est concave pendant l'exécution puis se résorbe en
-    partie~\cite{bouchaud2009} ; nous verrons en \cref{sec-strategie} que le
-    problème d'optimisation n'a alors pas de solution ;
-  \item \textbf{une part exogène} : les réinitialisations effacent l'état
-    construit par l'agent et font bouger le prix indépendamment de ses
-    actions ;
-  \item \textbf{une horloge exponentielle}, qui ne produit presque jamais
-    deux événements quasi simultanés, alors que les temps réels révèlent des
-    \emph{courses de latence}~\cite{aquilina2022} ;
-  \item \textbf{des tailles unitaires} : un ordre ne peut pas vider une file
-    d'un coup, alors que c'est le mécanisme principal des mouvements de
-    prix ;
-  \item \textbf{un conditionnement trop fin} sur $(q_{-1}, q_1)$, qui
-    disperse les observations sur un grand nombre de cases.
+  \item \emph{Les transactions de l'agent doivent alimenter la mémoire.} Si
+    la mémoire n'enregistre que celles des autres participants, la réponse à
+    ses propres transactions reste constante : $B = 0$, et le problème reste
+    mal posé ; la mémoire réduit seulement son avantage $A$, en rappelant une
+    partie du flux informé.
+  \item \emph{La même propriété exclut la manipulation par les
+    transactions.} Sans information, $P^0$ ne dérive pas et le gain
+    d'information est nul en moyenne : par le \cref{lem-decomposition}, tout
+    aller-retour perd alors en moyenne $\tfrac12 \E[x^\top M x]$ plus le
+    spread. Si au contraire la réponse transitoire n'était pas de la
+    forme~\eqref{eq-noyau-K} avec des poids positifs, par exemple si l'impact
+    continuait de croître quelque temps après la transaction avant de
+    refluer, certains allers-retours auraient $x^\top M x < 0$ et
+    rapporteraient sans information : le simulateur enseignerait la
+    manipulation de prix~\cite{huberman2004, gatheral2010}.
+  \item \emph{L'argument ne dit rien des ordres limites.} Dans un modèle
+    queue-reactive, ajouter un ordre limite modifie l'état du carnet, donc
+    les probabilités des événements suivants : c'est précisément le levier du
+    spoofing. L'exclure demandera de contraindre l'agent
+    (\cref{sec-conclusion}).
+\end{enumerate}
+L'argument linéarise le modèle ; sa conclusion n'utilise pourtant qu'une
+chose, qu'un aller-retour coûte plus que linéairement en sa taille. La
+\cref{sec-strategie} la vérifie dans le modèle complet.
+
+\subsection{Les autres limites du modèle original}
+\label{sec-limites}
+
+Pour servir de simulateur à un agent, le modèle III a quatre autres défauts,
+que corrige aussi le modèle récent.
+\begin{enumerate}[label=\arabic*.]
+  \item \emph{Une part exogène.} Les réinitialisations de probabilité
+    $\theta^{\mathrm{reinit}}$ redessinent le carnet indépendamment de ce qui
+    s'y est passé : elles effacent l'état construit par l'agent et font
+    bouger le prix sans lien avec ses actions.
+  \item \emph{Une horloge exponentielle.} Les temps entre événements réels
+    sont multimodaux, avec un pic au délai d'aller-retour entre un
+    participant et la bourse, qui trahit des \emph{courses de latence} : des
+    participants qui réagissent au même signal au même
+    instant~\cite{aquilina2022}. Une horloge exponentielle ne produit presque
+    jamais deux événements quasi simultanés ; elle surestime donc les chances
+    d'exécution d'un ordre envoyé en réaction à un événement.
+  \item \emph{Des tailles unitaires.} Chaque événement déplace une unité ; un
+    gros ordre ne peut pas vider une file d'un coup, alors que c'est le
+    principal mécanisme des mouvements de prix.
+  \item \emph{Un état trop fin.} Conditionner sur le couple $(q_{-1}, q_1)$
+    disperse les observations sur un grand nombre d'états, d'où des
+    estimations bruitées ou des regroupements arbitraires.
 \end{enumerate}
 
-\subsection{Le modèle de Noble, Rosenbaum et Souilmi}
+% ===========================================================================
+\section{Le modèle de Noble, Rosenbaum et Souilmi}
 \label{sec-nrs}
+% ===========================================================================
 
-\paragraph{Représentation du carnet.}
-Les files sont indexées \emph{relativement aux meilleurs prix courants} :
-$q_{-1}$ est toujours la meilleure file acheteuse, $q_1$ la meilleure file
-vendeuse, $q_{\pm i}$ est à $i-1$ ticks derrière, et le spread $n$ est
-mesuré en ticks. Le simulateur suit les files jusqu'à $q_{\pm 4}$. Quand une
-meilleure file est vidée, les files remontent jusqu'à la première non vide
-et les files révélées en profondeur sont tirées selon la loi stationnaire
-empirique de leur niveau (\cref{fig-carnet}).
+Noble, Rosenbaum et Souilmi~\cite{noble2026} conservent le moteur
+queue-reactive et le modifient sur chacun de ces points. Leur démarche est
+une recette en quatre temps : \emph{projeter} le carnet sur un état simple,
+\emph{estimer} les lois conditionnelles, \emph{valider} en comparant
+simulation et données, \emph{adapter} le modèle aux propriétés qui comptent
+pour l'usage visé, ici la réaction aux ordres d'un agent.
+
+\subsection{Représentation du carnet}
+
+Les files sont indexées \emph{relativement aux meilleurs prix courants} et
+non à un prix de référence fixe : $q_{-1}$ est toujours la meilleure file
+acheteuse et $q_1$ la meilleure file vendeuse, quel que soit le spread $n$
+(en ticks), et $q_{\pm i}$ est $i-1$ ticks derrière. Les meilleures files ne
+sont jamais vides. Le simulateur suit les files jusqu'à $q_{\pm 4}$. Quand
+une meilleure file est vidée, les files remontent jusqu'à la première non
+vide, le spread s'élargit d'autant et les files révélées en profondeur sont
+tirées selon la loi stationnaire empirique de leur niveau
+(\cref{fig-carnet}). Symétriquement, un ordre placé dans le spread crée une
+nouvelle meilleure file et rétrécit le spread.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}
+  % avant
   \begin{scope}[x=1.2cm]
     \file{0}{6}{bleu}{q_{-4}} \file{1}{0}{bleu}{q_{-3}} \file{2}{9}{bleu}{q_{-2}} \file{3}{5}{bleu}{q_{-1}}
     \fill[pattern=north east lines, pattern color=orange] (2.5-0.18,0) rectangle (2.5+0.18,1.4);
@@ -230,6 +634,7 @@ empirique de leur niveau (\cref{fig-carnet}).
     \node[font=\scriptsize, text=gray] at (2.5,-0.75) {30,02\,\$};
     \node[font=\small] at (2.5,2.6) {avant : $n = 2$, achat de 7 sur $q_1$};
   \end{scope}
+  % après
   \begin{scope}[xshift=7.6cm, x=1.2cm]
     \file{0}{6}{bleu}{q_{-4}} \file{1}{0}{bleu}{q_{-3}} \file{2}{9}{bleu}{q_{-2}} \file{3}{5}{bleu}{q_{-1}}
     \file{7}{4}{orange}{q_1} \file{8}{3}{orange}{q_2} \file{9}{8}{orange}{q_3} \file{10}{5}{orange}{q_4}
@@ -242,37 +647,43 @@ empirique de leur niveau (\cref{fig-carnet}).
   \end{scope}
 \end{tikzpicture}
 \caption{Indexation relative du carnet (exemple de~\cite{noble2026}). Files
-acheteuses en bleu, vendeuses en orange, files vides en pointillés. Un achat
-de 7 vide $q_1$ (hachurée) ; $q_2$ étant vide, l'ancienne $q_3$ devient la
-meilleure file vendeuse et le mi-prix monte d'un tick. Les deux files
-révélées (encadrées en vert) sont tirées selon la loi stationnaire de leur
-niveau.}
+acheteuses en bleu, vendeuses en orange, files vides en pointillés ; une
+graduation vaut un tick. Un achat de 7 vide la meilleure file vendeuse $q_1$
+(hachurée). Comme $q_2$ était vide, l'ancienne $q_3$ devient la nouvelle
+meilleure file : le meilleur prix vendeur passe de 30,02\,\$ à 30,04\,\$ et
+le mi-prix monte d'un tick. Les deux files révélées en profondeur (encadrées
+en vert) sont tirées selon la loi stationnaire de leur niveau.}
 \label{fig-carnet}
 \end{figure}
 
-\paragraph{Projection de l'état.}
-Le carnet est projeté sur le spread et le \emph{déséquilibre} des meilleures
-files,
+\subsection{État, événements et volumes}
+\label{sec-etat}
+
+\paragraph{État.}
+Plutôt que de conditionner sur toutes les files, le carnet est projeté sur
+deux quantités, le spread $n$ et le \emph{déséquilibre} des meilleures files :
 \[
   \Imb = \frac{q_{-1} - q_1}{q_{-1} + q_1} \in [-1, 1],
-  \qquad \Phi(\mathrm{LOB}) = (\Imb, n),
+  \qquad \Phi = (\Imb, n).
 \]
-qui concentre l'essentiel du pouvoir prédictif du carnet à court
-terme~\cite{cont2014, stoikov2018}. Le déséquilibre est discrétisé en 21
-classes de largeur $0{,}1$ (la classe $0$ ne contenant que l'égalité exacte)
-et le spread en deux valeurs, $n = 1$ et $n \geq 2$ : l'état a 42 valeurs,
-toutes bien peuplées.
+Le déséquilibre concentre l'essentiel du pouvoir prédictif du carnet à court
+terme : quand la file acheteuse est bien plus
+grosse que la file vendeuse, le prochain mouvement de prix est plus souvent
+une hausse. Il est discrétisé en 21 classes de largeur $0{,}1$, la classe $0$
+ne contenant que l'égalité exacte $q_{-1} = q_1$. Le spread ne prend que deux
+valeurs utiles, $n = 1$ et $n \geq 2$, car pour un actif à grand tick plus de
+\SI{95}{\percent} des transactions ont lieu à un tick de spread. L'état a
+donc $21 \times 2 = 42$ valeurs, toutes bien peuplées.
 
-\paragraph{Événements et volumes.}
-Un événement est un triplet $e = (T, s, i)$ : un type, un côté
-$s \in \{-1, +1\}$ et un niveau $i$ (\cref{tab-evenements}). À spread large,
-seules les \emph{créations} d'une nouvelle meilleure file dans le spread
-sont possibles. Les tailles ne sont plus unitaires : $v$ est tirée selon une
-loi empirique $p(v \mid \Phi, e)$, en unités de taille médiane d'événement
-(MES) du niveau, plafonnée à 50. Une transaction plus grosse que la file la
-vide et son reste devient la nouvelle meilleure file en face : une seule
-transaction peut ainsi faire bouger le prix, ce qui suffit à reproduire la
-volatilité sans réinitialisation.
+\paragraph{Événements.}
+Un événement est un triplet $e = (T, s, i)$ : un type $T$, un côté
+$s \in \{-1, +1\}$ (acheteur, vendeur) et un niveau $i$
+(\cref{tab-evenements}). À un tick de spread, les ajouts et annulations
+portent sur les deux premiers niveaux et les transactions sur la meilleure
+file. À spread large, seuls deux événements sont possibles : la
+\emph{création} d'une nouvelle meilleure file, acheteuse ou vendeuse, un tick
+à l'intérieur du spread. Un spread large est ainsi un état transitoire,
+refermé avant toute autre activité.
 
 \begin{table}[htbp]
 \centering\small
@@ -282,21 +693,39 @@ Type & Niveaux & Spread & Effet \\
 \midrule
 Ajout & $q_{\pm1}, q_{\pm2}$ & $n = 1$ & la file grossit de $v$ \\
 Annulation & $q_{\pm1}, q_{\pm2}$ & $n = 1$ & la file diminue de $\min(v, q)$ \\
-Transaction & $q_{\pm1}$ & $n = 1$ & consomme $\min(v, q)$ ; le reste est posté en face \\
-Création & --- & $n \geq 2$ & nouvelle meilleure file d'un tick dans le spread \\
+Transaction & $q_{\pm1}$ & $n = 1$ & consomme $\min(v, q)$ ; un reste éventuel est posté du côté de l'agresseur \\
+Création & --- & $n \geq 2$ & nouvelle meilleure file, un tick dans le spread \\
 \bottomrule
 \end{tabular}
-\caption{Les douze événements du modèle : 8 ajouts et annulations, 2
-transactions, 2 créations.}
+\caption{Les douze événements du modèle : huit ajouts et annulations, deux
+transactions (achat, vente) et deux créations.}
 \label{tab-evenements}
 \end{table}
 
-\paragraph{Dynamique et estimation.}
-Dans l'état $\Phi$, l'événement $e$ a l'intensité $\lambda_e(\Phi)$ ; avec
-$\Lambda = \sum_e \lambda_e$ et $p_e = \lambda_e / \Lambda$, on tire
-$\Delta t \sim \mathcal{E}\!\mathit{xp}(\Lambda(\Phi))$, puis
-$e \sim p(\cdot \mid \Phi)$, puis $v \sim p(\cdot \mid \Phi, e)$
-(algorithme~1 de~\cite{noble2026}). Sur des transitions observées
+\paragraph{Volumes.}
+Les tailles ne sont plus unitaires : la taille $v$ d'un événement est tirée
+selon une loi empirique $p(v \mid \Phi, e)$, en unités de taille médiane
+d'événement (MES) de chaque niveau, et plafonnée à 50 unités. Une transaction
+est un ordre \og agressif\fg{} : si elle dépasse la file qu'elle attaque,
+elle la vide et son reste est posté comme ordre limite au prix qui vient
+d'être libéré, où il devient la nouvelle meilleure file du côté de
+l'acheteur (ou du vendeur). Une seule transaction peut ainsi faire bouger le
+prix, ce qui suffit à reproduire la volatilité observée sans
+réinitialisations exogènes.
+
+\subsection{Dynamique et estimation}
+
+Dans l'état $\Phi$, chaque événement possible $e$ a une intensité
+$\lambda_e(\Phi)$. Avec
+\[
+  \Lambda(\Phi) = \sum_e \lambda_e(\Phi),
+  \qquad p_e(\Phi) = \frac{\lambda_e(\Phi)}{\Lambda(\Phi)},
+\]
+le prochain événement s'obtient par trois tirages : un temps d'attente
+$\Delta t \sim \mathcal{E}\!\mathit{xp}\bigl(\Lambda(\Phi)\bigr)$, un
+événement $e \sim p(\cdot \mid \Phi)$ et une taille
+$v \sim p(\cdot \mid \Phi, e)$, après quoi l'événement est appliqué au
+carnet (algorithme~1 de~\cite{noble2026}). Sur des transitions observées
 $(\Delta t_k, e_k, \Phi_k)$, le maximum de vraisemblance donne
 \begin{equation}
   \hat p_e(\Phi) = \frac{\#\{k : \Phi_k = \Phi,\ e_k = e\}}{\#\{k : \Phi_k = \Phi\}},
@@ -304,62 +733,122 @@ $(\Delta t_k, e_k, \Phi_k)$, le maximum de vraisemblance donne
   \hat\Lambda(\Phi)^{-1} = \text{moyenne des } \Delta t_k \text{ sur } \{k : \Phi_k = \Phi\}
   \label{eq-mv}
 \end{equation}
-(\cref{ann-mv}). Les tables sont ensuite symétrisées (un événement acheteur
-en $+x$ est mis en commun avec l'événement vendeur en $-x$), ce qui supprime
-toute dérive systématique du prix.
+(\cref{ann-mv}). Les tables sont ensuite \emph{symétrisées} : un événement
+acheteur au déséquilibre $+x$ est mis en commun avec l'événement vendeur
+correspondant en $-x$. Une asymétrie résiduelle produirait une dérive
+systématique du prix ; la symétrisation la supprime et divise par deux le
+nombre de paramètres.
 
-\paragraph{Temps d'attente et courses.}
+\subsection{Temps d'attente et courses de latence}
+\label{sec-courses}
+
 En échelle $\log_{10}$, les temps entre événements ont une distribution
-multimodale avec un pic vers \SI{29}{\micro\second}, le délai d'aller-retour
-d'un participant colocalisé : c'est la réaction la plus rapide possible à un
-événement. Environ un quart des événements arrivent avant ce délai et
+multimodale, avec un pic très net vers \SI{29}{\micro\second} commun à tous
+les titres étudiés par les auteurs. Ce pic est le délai d'aller-retour entre
+la bourse et un participant installé dans ses locaux : recevoir la mise à
+jour du carnet, envoyer un ordre, le faire traiter. C'est donc la réaction la
+plus rapide possible à un événement. Environ un quart des événements arrivent
+\emph{avant} ce délai : ils ne peuvent pas réagir à l'événement précédent et
 traduisent des réactions simultanées à un signal commun, c'est-à-dire des
-courses de latence. L'horloge exponentielle est remplacée en factorisant
-$p(\Delta t, e \mid \Phi) = p(e \mid \Phi)\, p(\Delta t \mid \Phi, e)$, où
-$\log_{10}\Delta t$ suit, dans chaque case $(\Phi, e)$, un mélange de cinq
-gaussiennes (nombre choisi par le critère BIC). Changer d'horloge ne change
-donc pas la suite des événements, seulement leurs dates, qui comptent quand
-un ordre est en concurrence : un ordre de latence $\delta$ est exécuté si le
-prochain événement du marché arrive après lui ; sinon il a perdu la course.
+courses de latence.
 
-\paragraph{Mémoire de l'impact.}
+L'horloge exponentielle est remplacée en factorisant
+$p(\Delta t, e \mid \Phi) = p(e \mid \Phi)\, p(\Delta t \mid \Phi, e)$, où
+$\log_{10} \Delta t$ suit, pour chaque couple $(\Phi, e)$, un mélange de
+cinq gaussiennes estimé par l'algorithme EM, le nombre de composantes étant
+choisi par le critère d'information bayésien (BIC). Le premier
+facteur est inchangé : changer d'horloge ne modifie pas la suite des
+événements, seulement leurs dates. Les dates comptent dès qu'un ordre est en
+concurrence : un ordre envoyé avec une latence $\delta$ est exécuté si le
+prochain événement du marché arrive après lui ; sinon il a perdu la course.
+Plus le signal qui déclenche l'ordre est visible, plus il est partagé, et
+moins l'ordre a de chances d'être servi.
+
+\subsection{Mémoire de l'impact}
 \label{sec-memoire}
-Une variable cumule le flux signé des transactions passées avec un noyau
-décroissant $G$, et biaise les probabilités des transactions dans le sens du
-retour :
+
+C'est l'ajout qui répond au défaut central de la \cref{sec-malpose}. Une
+variable cumule le flux signé des transactions passées avec un noyau
+décroissant $G$ :
 \begin{equation}
   \phi_t = \sum_{k : t_k < t} G(t - t_k)\, \varepsilon_k \sqrt{V_k},
-  \qquad
+  \label{eq-phi}
+\end{equation}
+où $\varepsilon_k = +1$ pour un achat et $-1$ pour une vente, et $V_k$ est
+le volume de la $k$-ième transaction. Elle biaise les probabilités des
+transactions, d'un seul côté, dans le sens du retour :
+\begin{equation}
   p^{\text{vente}} \propto p_0^{\text{vente}}\, e^{m[\phi_t]^+},
-  \quad
+  \qquad
   p^{\text{achat}} \propto p_0^{\text{achat}}\, e^{m[-\phi_t]^+},
   \label{eq-biais}
 \end{equation}
-où $\varepsilon_k = \pm1$ est le signe de la $k$-ième transaction, $V_k$ son
-volume, $[x]^+ = \max(x, 0)$, et les autres probabilités sont inchangées
-avant renormalisation. Après des achats nets, les ventes deviennent plus
-probables et le prix redescend. Pour qu'un impact décroisse en $t^{-1/2}$
-après l'exécution, comme le prédit la théorie~\cite{jusselin2020}, il faut
-$G(t) \propto t^{-3/2}$ en temps long ; les auteurs prennent
-$G(t) = (1 + t/\tau)^{-3/2}$ avec $\tau = \SI{50}{\second}$, approché par
-une somme de douze exponentielles, et calibrent $m$ pour qu'un métaordre type
-(\SI{10}{\percent} du volume horaire en 10 minutes) suive le profil
-$I(t) = \sqrt{t/T}$ pendant l'exécution et $\sqrt{t/T} - \sqrt{t/T - 1}$
-ensuite.
+les autres probabilités étant inchangées avant renormalisation ; $p_0$ est la
+loi estimée, $[x]^+ = \max(x, 0)$ et $m > 0$. Après des achats nets
+($\phi_t > 0$), les ventes deviennent plus probables et le prix redescend :
+$\phi_t$ agit comme une force de rappel. Les auteurs veulent qu'après
+l'exécution d'un métaordre l'impact décroisse comme dans le profil cible
+ci-dessous, en $t^{-1/2}$ aux temps longs, ce qui demande
+$G(t) \propto t^{-3/2}$ ; ils prennent
+\[
+  G(t) = \Bigl(1 + \frac{t}{\tau}\Bigr)^{-3/2}, \qquad \tau = \SI{50}{\second},
+\]
+approché par une somme de douze exponentielles à poids positifs,
+$G(t) \approx \sum_l w_l e^{-\rho_l t}$. Le multiplicateur $m$ est calibré
+pour qu'un métaordre type (achat de \SI{10}{\percent} du volume horaire en
+10 minutes, observé pendant une heure) suive en moyenne le profil cible
+\[
+  I(t) = \sqrt{t/T} \ \text{ pendant l'exécution } (t \leq T),
+  \qquad
+  I(t) = \sqrt{t/T} - \sqrt{t/T - 1} \ \text{ ensuite},
+\]
+normalisé par sa valeur à la fin $T$ de l'exécution ; les auteurs trouvent
+$m = 0{,}036$ pour l'action PFE.
 
-\paragraph{Signal alpha.}
-Un signal externe suit un processus d'Ornstein--Uhlenbeck
-$\dd\alpha_t = -\kappa\, \alpha_t\, \dd t + \sigma\, \dd W_t$ et entre dans
-le biais avec la mémoire : $b_t = m\,\phi_t - \lambda\, \alpha_t$ remplace
-$m\phi_t$ dans~\eqref{eq-biais}. Un $\alpha_t$ positif rend les achats plus
-probables, donc $\alpha$ prédit les rendements futurs, et la mémoire rappelle
-une partie de ce que $\alpha$ a poussé.
+\paragraph{Lien avec la \cref{sec-malpose}.}
+À l'ordre un en $m\phi$, le biais donne au prix une dérive
+$\E[\dd P_t] \approx -c\, \phi_t\, \dd t$ avec $c > 0$. Une transaction
+unitaire déplace donc le prix de $k$, puis le rappelle :
+$K(t) = k - c \int_0^t G(u)\, \dd u$, soit, avec la somme d'exponentielles,
+la forme~\eqref{eq-noyau-K} avec $a_l = c\, w_l / \rho_l \geq 0$
+(\cref{ann-allerretour}). Si les transactions de l'agent entrent dans
+$\phi$, sa réponse est transitoire et le problème est bien posé ; le
+simulateur permet de les y inclure ou non, ce que nous exploitons en
+\cref{sec-strategie}.
 
-\paragraph{Ce que le modèle apporte à notre problème.}
-L'agent fait désormais face à un marché qui réagit à ses ordres de trois
-manières : par la consommation des files et la réaction des autres au
-nouveau déséquilibre ; par la mémoire, si ses propres transactions
-alimentent $\phi_t$ ; par les courses, si ses ordres ont une latence.
+\subsection{Signal alpha}
+
+Un signal de trading extérieur au carnet (une prévision issue d'autres
+données) est modélisé par un processus d'Ornstein--Uhlenbeck
+$\dd\alpha_t = -\kappa\, \alpha_t\, \dd t + \sigma\, \dd W_t$. Il entre dans
+le biais des transactions avec la mémoire : $b_t = m\,\phi_t - \lambda_\alpha
+\alpha_t$ remplace $m\phi_t$ dans~\eqref{eq-biais}. Un $\alpha_t$ positif rend
+les achats plus probables, si bien que $\alpha$ prédit les mouvements de prix
+à venir, et la mémoire rappelle une partie de ce que le flux informé a poussé.
+C'est l'\og information\fg{} du \cref{lem-decomposition}, et la base de la
+stratégie de la \cref{sec-strategie}.
+
+\paragraph{Bilan.}
+Le \cref{tab-reponses} résume comment le modèle répond aux limites du modèle
+original.
+
+\begin{table}[htbp]
+\centering\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{>{\raggedright}p{6.2cm}>{\raggedright\arraybackslash}p{7.6cm}}
+\toprule
+Limite du modèle original & Réponse de~\cite{noble2026} \\
+\midrule
+pas de mémoire : impact permanent, problème mal posé (\cref{sec-sansmemoire}) & mémoire $\phi_t$ des transactions, qui peut inclure celles de l'agent (\cref{sec-memoire}) \\
+réinitialisations exogènes & supprimées : des transactions de taille aléatoire suffisent à la volatilité \\
+horloge exponentielle & mélange de gaussiennes sur $\log_{10}\Delta t$, courses de latence (\cref{sec-courses}) \\
+tailles unitaires & tailles tirées dans des lois empiriques (\cref{sec-etat}) \\
+état trop fin, $(q_{-1}, q_1)$ & projection sur $(\Imb, n)$ : 42 états (\cref{sec-etat}) \\
+\bottomrule
+\end{tabular}
+\caption{Les limites du modèle original et les réponses du modèle récent.}
+\label{tab-reponses}
+\end{table}
 
 % ===========================================================================
 \section{Implémentation}
@@ -368,21 +857,17 @@ alimentent $\phi_t$ ; par les courses, si ses ordres ont une latence.
 
 \subsection{Architecture}
 
-Le moteur, \code{qr_engine.py}, suit la structure de l'article
-(\cref{fig-architecture}). Là où l'article ne tranche pas, il suit
-l'implémentation publique des auteurs~\cite{souilmi_code}, en trois
-endroits : la résolution des courses (si l'ordre de l'agent arrive en
-premier, l'événement du marché a quand même lieu, sur le carnet laissé par
-l'exécution, et il est abandonné s'il n'y est plus possible), la restriction
-de la stratégie aux instants où le spread vaut un tick, et la définition du
-\PnL{} réalisé. Autour du moteur, le dossier \code{data/} contient les sources
-de données (des tables jouets et le marché de référence synthétique),
-\code{paper_repro.py} l'analyse d'une journée de marché et
-\code{strategy_mc.py} l'évaluation des stratégies. Chaque brique est
-développée et testée dans un carnet numéroté (\code{01} à \code{08}) ; les
-carnets \code{09} et \code{10} contiennent les études des
-\cref{sec-resultats,sec-strategie} et produisent toutes les figures de ce
-rapport.
+Le code est écrit en Python (NumPy, SciPy). Le moteur, \code{qr_engine.py},
+suit la structure de l'article (\cref{fig-architecture}) ; là où l'article ne
+tranche pas, il suit l'implémentation publique des auteurs~\cite{souilmi_code}.
+Le dossier \code{data/} contient les sources de données, aujourd'hui des
+tables jouets et le marché de référence synthétique, et accueillera un
+chargeur de données réelles ; \code{paper_repro.py} analyse une journée de
+marché et \code{strategy_mc.py} évalue les stratégies. Chaque brique est
+développée et testée dans un carnet Jupyter numéroté (\code{01} à \code{08}) ;
+les carnets \code{09} et \code{10} contiennent les études des
+\cref{sec-resultats,sec-strategie} et enregistrent les figures de ce rapport
+dans \code{rapport/figures/}.
 
 \begin{figure}[htbp]
 \centering
@@ -397,9 +882,9 @@ rapport.
   \node[box, below=of params] (tally) {\code{Tally}\\estimation};
   \node[box, left=of tally, xshift=0.5cm] (data) {\code{data/}\\(référence, réelles)};
   \node[box, below=of sim] (rec) {\code{Recording}\\journal d'événements};
-  \node[box, right=of sim] (strat) {\code{Strategy}\\ordres propres};
-  \node[box, above=of strat] (clock) {Horloge\\\code{Exponential} / \code{Mixture}};
-  \node[box, below=of strat] (impact) {\code{Impact}, signal $\alpha$\\biais $b_t$};
+  \node[box, right=of sim] (strat) {\code{Strategy}\\ordres de l'agent};
+  \node[box, above=of strat] (clock) {Horloge\\\code{ExponentialClock}\\\code{MixtureClock}};
+  \node[box, below=of strat] (impact) {\code{Impact}, \code{OUSignal}\\biais $b_t$};
   \draw[->] (params) -- node[lab, above] {$p_e, \Lambda, p(v)$} (sim);
   \draw[<->] (sim) -- node[lab, right] {\code{apply}} (book);
   \draw[->] (sim) -- (rec);
@@ -411,8 +896,8 @@ rapport.
   \draw[<->] (impact) -- node[lab, below, sloped] {$\phi_t$, $\alpha_t$} (sim);
 \end{tikzpicture}
 \caption{Objets principaux du moteur. Le \code{Simulator} lit l'état du
-carnet, tire un événement dans les tables de \code{QRParams} (biaisées par
-la mémoire et le signal) et un temps d'attente, applique l'événement et
+carnet, tire un événement dans les tables de \code{QRParams} (biaisées par la
+mémoire et le signal) et un temps d'attente, applique l'événement et
 interroge la stratégie. Les mêmes estimateurs (\code{Tally}) servent à
 calibrer le modèle sur des données et à vérifier qu'une simulation redonne
 les tables qui l'ont produite.}
@@ -424,101 +909,126 @@ les tables qui l'ont produite.}
 \code{Simulator.step()} exécute un passage de l'algorithme~1
 de~\cite{noble2026}, étendu aux courses et aux ordres de l'agent
 (\cref{algo-step}). La stratégie est interrogée après chaque événement du
-marché et renvoie éventuellement un ordre au marché, plafonné à la meilleure
-file opposée, qui est mis en course contre l'événement suivant. L'argument
-\code{self_impact} décide si les exécutions de l'agent alimentent $\phi_t$ :
-il permet de comparer, toutes choses égales par ailleurs, un marché qui se
-souvient des ordres de l'agent et un marché qui les ignore. Le simulateur
-scinde sa graine en trois flux indépendants (marché, horloge, courses) : deux
-simulations qui ne diffèrent que par un paramètre de la stratégie partent du
-même hasard, ce qu'exploite la \cref{sec-protocole}.
+marché et renvoie éventuellement un ordre au marché. Trois choix
+d'implémentation comptent pour la suite.
+\begin{itemize}
+  \item L'ordre de l'agent est plafonné à la meilleure file opposée et rien
+    n'en reste dans le carnet : l'agent ne prend que la liquidité affichée.
+  \item L'ordre est mis en course contre l'événement suivant du marché, tiré
+    dans l'état au moment de la décision. S'il gagne, cet événement a quand
+    même lieu à sa date, sur le carnet laissé par l'exécution, et il est
+    abandonné s'il n'y est plus possible (choix de~\cite{souilmi_code}).
+    Comme la stratégie n'est interrogée qu'une fois par événement, au moins
+    un événement du marché sépare deux de ses ordres.
+  \item L'argument \code{self_impact} décide si les exécutions de l'agent
+    alimentent $\phi_t$. Il permet de comparer, toutes choses égales par
+    ailleurs, un marché qui se souvient des ordres de l'agent et un marché
+    qui les ignore : c'est la distinction centrale de la
+    \cref{sec-bienpose}.
+\end{itemize}
 
 \begin{algorithm}[htbp]
 \DontPrintSemicolon
 \KwIn{carnet, temps $t$, ordre en attente $o$ (latence $\delta$) ou rien}
-$(i, s) \leftarrow \Phi(\text{carnet})$\;
-$j \leftarrow$ \textsc{TirerÉvénement}$(i, s)$ \tcp*{biais $b_t$ et rejet, \cref{prop-tirage}}
-$\Delta t \leftarrow$ horloge$(i, s, j)$ ; \quad $v \sim p(\cdot \mid i, s, j)$\;
+$\Phi \leftarrow$ état du carnet\;
+$e \leftarrow$ \textsc{TirerÉvénement}$(\Phi, b_t)$ \tcp*{loi~\eqref{eq-biais}, \cref{prop-tirage}}
+$\Delta t \leftarrow$ horloge$(\Phi, e)$ ; \quad $v \sim p(\cdot \mid \Phi, e)$\;
 \If{$o$ existe}{
   \eIf{$\Delta t \geq \delta$}{
     exécuter $o$ à la date $t + \delta$ contre la meilleure file opposée\;
-    \lIf{\code{self_impact}}{$\phi \leftarrow \phi + \varepsilon\sqrt{v_o}$}
-    $\Delta t \leftarrow \Delta t - \delta$ ; \quad $(i, s) \leftarrow \Phi(\text{carnet})$\;
+    \lIf{\code{self_impact}}{$\phi \leftarrow \phi + \varepsilon_o\sqrt{v_o}$}
+    $\Delta t \leftarrow \Delta t - \delta$\;
   }{
-    $o$ a perdu la course : perdu, ou exécuté après l'événement avec probabilité $p_{\mathrm{fill}}(\Delta t)$\;
+    $o$ a perdu la course : il est perdu, ou exécuté après l'événement avec une probabilité $p_{\mathrm{fill}}(\Delta t)$\;
   }
 }
 $t \leftarrow t + \Delta t$\;
-\lIf{$o$ a été exécuté et $j$ n'est plus possible}{\Return}
-appliquer $(j, v)$ ; si $j$ est une transaction, $\phi \leftarrow \phi + \varepsilon\sqrt{v_{\text{exécuté}}}$\;
+\lIf{$e$ n'est plus possible dans le carnet}{\Return}
+appliquer $(e, v)$ ; si $e$ est une transaction, $\phi \leftarrow \phi + \varepsilon\sqrt{v}$\;
 $o \leftarrow$ \code{strategy.on_event(simulator)}\;
 \caption{Un pas de \code{Simulator.step()}.}
 \label{algo-step}
 \end{algorithm}
 
-Le tirage biaisé est la partie la plus sollicitée du code. Le
-biais~\eqref{eq-biais} ne modifie qu'une probabilité avant renormalisation :
-plutôt que de recalculer la loi à chaque événement, on tire $u$ uniforme sur
-$[0, 1 + x)$ avec $x = p_{e_b}(e^{|b|} - 1)$ ; si $u < x$ on retient
-l'événement favorisé $e_b$, sinon on lit $u - x$ dans la fonction de
-répartition de base, calculée une fois pour toutes, et on recommence si
-l'événement obtenu est impossible dans le carnet courant.
+\paragraph{Tirer l'événement biaisé.}
+C'est l'opération la plus fréquente du code. Le biais~\eqref{eq-biais} ne
+modifie qu'une probabilité avant renormalisation : plutôt que de recalculer
+la loi à chaque événement, on tire $u$ uniforme sur $[0, 1 + x)$ avec
+$x = p_{e_b}(e^{|b|} - 1)$, où $e_b$ est la transaction favorisée ; si
+$u < x$, on retient $e_b$, sinon on lit $u - x$ dans la fonction de
+répartition de la loi de base, calculée une fois pour toutes, et l'on
+recommence si l'événement obtenu est impossible dans le carnet courant (une
+annulation sur une file vide, par exemple).
 
 \begin{proposition}
 \label{prop-tirage}
-Ce tirage suit la loi~\eqref{eq-biais} conditionnée aux événements possibles
-dans le carnet courant.
+Ce tirage suit la loi~\eqref{eq-biais}, conditionnée aux événements
+possibles dans le carnet courant.
 \end{proposition}
 \begin{proof}
-L'événement $e_b$ est retenu avec probabilité
-$(x + p_{e_b})/(1 + x) = p_{e_b} e^{|b|} / Z$ et tout autre $e$ avec
-probabilité $p_e / Z$, où $Z = 1 + x$ : c'est~\eqref{eq-biais}. Le rejet des
-événements impossibles répète des tirages indépendants jusqu'au premier
-succès, d'où la loi restreinte aux événements possibles et renormalisée.
+Avec $Z = 1 + x$, l'événement $e_b$ est retenu avec probabilité
+$(x + p_{e_b})/Z = p_{e_b} e^{|b|}/Z$ et tout autre $e$ avec probabilité
+$p_e/Z$ : c'est~\eqref{eq-biais}. Le rejet répète des tirages indépendants
+jusqu'au premier événement possible, ce qui donne la loi restreinte aux
+événements possibles et renormalisée.
 \end{proof}
 
-La mémoire $\phi_t$ se met à jour en temps constant : avec
-$G \approx \sum_l w_l e^{-\rho_l t}$, chaque composante
-$\phi^{(l)}_t = \sum_{t_k < t} e^{-\rho_l(t - t_k)} \varepsilon_k \sqrt{V_k}$
-décroît exactement d'un facteur $e^{-\rho_l \Delta t}$ entre deux
-transactions et augmente de $\varepsilon\sqrt V$ à chaque transaction. Les
-poids $w_l \geq 0$, obtenus par moindres carrés positifs, reproduisent ceux
-de l'article à $10^{-3}$ près (\cref{tab-noyau}).
+\paragraph{Mémoire en temps constant.}
+Avec $G = \sum_l w_l e^{-\rho_l t}$, on a $\phi_t = \sum_l w_l \phi^{(l)}_t$,
+où chaque composante
+$\phi^{(l)}_t = \sum_{t_k < t} e^{-\rho_l(t - t_k)}\, \varepsilon_k \sqrt{V_k}$
+est multipliée par $e^{-\rho_l \Delta t}$ entre deux transactions et
+augmentée de $\varepsilon \sqrt{V}$ à chaque transaction. La mise à jour
+coûte donc le même temps quel que soit le nombre de transactions passées. Les
+poids, obtenus par moindres carrés positifs, reproduisent ceux de l'article à
+$10^{-3}$ près.
+
+\paragraph{Hasard et coût.}
+Le simulateur scinde sa graine en trois flux indépendants (marché, horloge,
+courses). Changer d'horloge ne change donc pas la suite des événements, et
+deux simulations qui ne diffèrent que par un paramètre de la stratégie partent
+du même hasard, ce qu'exploite la \cref{sec-protocole}. Un événement coûte
+environ \SI{10}{\micro\second} ; une journée de 5\,h\,30 du marché estimé,
+stratégie comprise, prend une à deux secondes sur un cœur, et les études de
+Monte-Carlo sont réparties sur tous les cœurs.
 
 \subsection{Une correction des estimateurs}
 \label{sec-impl-estimation}
 
 Lus littéralement, les estimateurs~\eqref{eq-mv} ne sont pas cohérents avec
-le simulateur. Celui-ci rejette les événements impossibles : quand $q_2$ est
-vide, l'annulation en $q_2$ ne peut pas être tirée. La fréquence empirique
-de cette annulation \emph{sous-estime} donc la probabilité que le simulateur
-doit utiliser, d'un facteur égal à la proportion du temps où la file est non
-vide (\cref{prop-biais}). De même, une annulation est tronquée à la taille de
-sa file : celle qui la vide était au moins aussi grande que ce qui est
-observé. Estimé avec les formules brutes, le modèle annule trop peu en
-second niveau, accumule des files trop grosses et bouge moins que les données
-dont il est issu (\cref{tab-stats}). Nous utilisons donc :
+le simulateur, pour deux raisons.
 \begin{itemize}
-  \item les fréquences d'événements comptées sur les seuls instants où tous
-    les événements étaient possibles, ce qui est sans biais pour la loi du
-    simulateur (\cref{prop-biais}) ;
-  \item pour les tailles d'annulation, un estimateur de Kaplan--Meier qui
-    traite une annulation ayant vidé sa file comme une observation censurée ;
-  \item pour les transactions plus grosses que leur file, la taille totale
-    (exécutée plus reste posté en face).
+  \item \emph{Événements impossibles.} Le simulateur rejette les événements
+    impossibles : quand la file de second niveau $q_2$ est vide, l'annulation
+    en $q_2$ ne peut pas être tirée. Sa fréquence empirique
+    \emph{sous-estime} donc la probabilité que le simulateur doit utiliser,
+    d'un facteur égal à la proportion du temps où la file est non vide
+    (\cref{prop-biais}, \cref{ann-mv}). Nous comptons les fréquences sur les
+    seuls instants où tous les événements étaient possibles, ce qui est sans
+    biais.
+  \item \emph{Tailles tronquées.} Une annulation qui vide sa file était au
+    moins aussi grande que ce qui est observé : nous estimons la loi des
+    tailles d'annulation par l'estimateur de Kaplan--Meier,
+    qui traite ces observations comme censurées. De même, pour une
+    transaction plus grosse que sa file, nous comptons la taille totale,
+    reste posté compris, puisque le simulateur reposte lui-même le reste.
 \end{itemize}
 Ces corrections se réduisent aux formules de l'article quand aucun événement
-n'est impossible ni tronqué.
+n'est impossible ni tronqué. Elles ne sont pas un détail : estimé avec les
+formules brutes, le modèle annule trop peu en second niveau, accumule des
+files trop grosses et bouge un quart de moins que les données dont il est
+issu (\cref{tab-stats}).
 
 \subsection{Validation de l'implémentation}
 
-Chaque brique a été testée séparément (\cref{tab-tests}). Le contrôle le plus
-important est la boucle fermée : simuler un million d'événements avec des
-tables connues, les réestimer, et retrouver les tables d'entrée aux
-fluctuations statistiques près.
+Chaque brique a été testée séparément, sur des paramètres jouets
+(\cref{tab-tests}). Le contrôle le plus important est la boucle fermée :
+simuler un million d'événements avec des tables connues, les réestimer, et
+retrouver les tables d'entrée aux fluctuations statistiques près.
 
 \begin{table}[htbp]
 \centering\small
+\renewcommand{\arraystretch}{1.25}
 \begin{tabular}{>{\raggedright}p{5.2cm}>{\raggedright\arraybackslash}p{8.6cm}}
 \toprule
 Contrôle & Résultat \\
@@ -534,13 +1044,13 @@ Courses (stratégie haute fréquence) & ordres perdus : \SI{0,3}{\percent} (expo
 Comptabilité de la stratégie & position et trésorerie reconstruites à l'identique depuis le journal \\
 \bottomrule
 \end{tabular}
-\caption{Contrôles des carnets \code{01} à \code{08}, sur les tables jouets.
-$z$ est l'écart entre estimation et valeur d'entrée, en écarts-types.}
+\caption{Contrôles des carnets \code{01} à \code{08}. $z$ est l'écart entre
+estimation et valeur d'entrée, en écarts-types.}
 \label{tab-tests}
 \end{table}
 
 % ===========================================================================
-\section{Reproduction des résultats de l'article}
+\section{Ce que le simulateur reproduit}
 \label{sec-resultats}
 % ===========================================================================
 
@@ -549,45 +1059,48 @@ $z$ est l'écart entre estimation et valeur d'entrée, en écarts-types.}
 
 L'article estime le modèle sur deux ans de données à dix niveaux pour quatre
 actions autour de 30\,\$ (PFE, INTC, VZ, T). Faute de données, nous
-appliquons la même recette à un marché de référence synthétique
-(\code{data/reference_market.py}), produit par notre moteur mais
+appliquons la même recette à un \emph{marché de référence} synthétique
+(\code{data/reference_market.py}). Il est produit par notre moteur, mais
 volontairement plus riche que le modèle qui en sera estimé, dans les
 directions où l'article dit que le marché réel est plus riche : une horloge
-multimodale dont les courses s'intensifient quand le carnet est
-déséquilibré, une activité qui varie d'un jour et d'une heure à l'autre, une
-mémoire d'impact avec son propre noyau ($\tau = \SI{120}{\second}$,
-$\beta = 1{,}3$, $m = 0{,}03$), et un peu d'activité à spread large. Ses
-probabilités d'événements reprennent les courbes publiées pour PFE. Nous
-simulons 40 journées de 10\,h à 15\,h\,30 (\num{4739084} événements), nous
-estimons le modèle sur ces données, puis nous simulons le modèle estimé et
-comparons.
+multimodale dont les courses s'intensifient quand le carnet est déséquilibré,
+une activité qui varie d'un jour et d'une heure à l'autre, une mémoire
+d'impact avec son propre noyau ($\tau = \SI{120}{\second}$,
+$G(t) = (1 + t/\tau)^{-1{,}3}$, $m = 0{,}03$), et un peu d'activité à spread
+large. Ses probabilités d'événements reprennent les courbes publiées pour
+PFE. Nous simulons 40 journées de 10\,h à 15\,h\,30 (\num{4739084}
+événements), nous estimons le modèle sur ces données, puis nous simulons le
+modèle estimé et comparons. Si le modèle estimé retrouve un marché qu'il ne
+contient pas exactement, la chaîne estimer--simuler--valider fonctionne ;
+les valeurs numériques, elles, ne disent rien d'une action réelle.
 
 \subsection{Faits stylisés}
 \label{sec-faits}
 
-Le modèle estimé reproduit la composition des événements, la forme en U du
+Le modèle estimé, sans mémoire et à horloge exponentielle, reproduit la
+composition des événements (ajouts et annulations forment l'essentiel du
+flux, les transactions environ \SI{3}{\percent}), la forme en U du
 déséquilibre juste avant les transactions (on vend surtout quand la file
-acheteuse est petite), le volume horaire médian et la volatilité réalisée
-médiane (\cref{fig-validation,tab-stats}). Comme dans l'article, deux
-propriétés lui échappent : la dispersion du volume et de la volatilité d'un
-jour à l'autre, qui vient des changements d'activité absents du modèle, et
-les queues épaisses des rendements, puisque le mi-prix d'un tel modèle est
-asymptotiquement brownien~\cite{huang2017}. \SI{95,3}{\percent} des
+acheteuse est petite, et réciproquement), le volume horaire et la volatilité
+réalisée médians (\cref{fig-validation,tab-stats}). Comme dans l'article,
+deux propriétés lui échappent : la dispersion du volume et de la volatilité
+d'un jour à l'autre, qui vient des variations d'activité absentes du modèle,
+et les queues épaisses des rendements, puisque le mi-prix d'un tel modèle
+est asymptotiquement brownien~\cite{huang2017}. \SI{95,3}{\percent} des
 transactions ont lieu à un tick de spread, ce qui justifie de ne garder que
-les créations quand $n \geq 2$. Les mêmes écarts s'observent sur trois
-autres marchés synthétiques d'activité et de tailles de files différentes,
-et les probabilités réestimées sur quatre fenêtres consécutives restent
-stables tandis que les temps d'attente suivent l'activité, comme dans
-l'article.
+les créations quand $n \geq 2$. Les mêmes écarts s'observent sur trois autres
+marchés synthétiques d'activité et de tailles de files différentes.
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{validation.pdf}
 \caption{Validation du modèle de base : marché de référence (bleu) et modèle
-estimé puis simulé (vert), 40 jours chacun. (a) Types d'événements ;
-(b) déséquilibre juste avant les transactions ; (c) volume horaire ;
-(d) volatilité réalisée journalière ; (e) rendements à 5 minutes ;
-(f) quantiles de ces rendements.}
+estimé puis simulé (\og QR\fg{}, vert), 40 jours chacun. (a) Part de chaque
+type d'événement, en échelle logarithmique.
+(b) Déséquilibre juste avant les transactions. (c) Volume échangé par heure.
+(d) Volatilité réalisée journalière, calculée sur les rendements à 5 minutes.
+(e) Rendements du mi-prix à 5 minutes. (f) Quantiles de ces rendements, modèle
+contre référence.}
 \label{fig-validation}
 \end{figure}
 
@@ -609,148 +1122,175 @@ formules brutes donnent des files trop grosses et un marché trop calme.}
 \label{tab-stats}
 \end{table}
 
-\subsection{Temps d'attente et courses de latence}
+\subsection{Les deux défauts du modèle de base}
+\label{sec-defauts}
 
+Le modèle de base garde les deux défauts relevés en \cref{sec-malpose}
+(\cref{fig-defauts}).
+
+\paragraph{L'impact est permanent.}
+Nous simulons, dans le modèle estimé, \num{2000} métaordres d'achat de 89
+unités (\SI{10}{\percent} du volume horaire moyen) exécutés en 10 minutes par
+ordres de 2 unités, puis observés 50 minutes de plus. Le prix monte de
+\num{2,41} ticks pendant l'exécution et y reste : une heure après le début, il
+conserve $\num{0,90 +- 0,17}$ fois ce pic (\cref{fig-defauts}a). La réponse
+est bien permanente, comme l'annonçait la \cref{sec-sansmemoire}. L'impact
+croît en outre à peu près linéairement avec le volume exécuté (exposant
+\num{1,10}, \cref{fig-impact}b), au lieu de la croissance concave observée
+sur les marchés.
+
+\paragraph{L'horloge ignore les courses.}
 Le modèle à horloge exponentielle ne produit presque aucun événement en
 dessous de \SI{100}{\micro\second}, alors que le marché de référence a un pic
-net au délai d'aller-retour, avec \SI{20}{\percent} des temps d'attente plus
-courts que le mode. Les mélanges à cinq composantes estimés case par case
-reproduisent cette forme (\cref{fig-horloge}a), et le BIC cumulé décroît
-fortement jusqu'à cinq composantes, comme dans l'article. Les transactions
-\og rapides\fg{} (temps d'attente dans la bande du mode) sont nettement plus
-concentrées aux déséquilibres extrêmes que les autres (\cref{fig-horloge}b) :
-\SI{24,5}{\percent} d'entre elles ont lieu à $|\Imb| = 1$ contre
-\SI{15,5}{\percent} des transactions lentes. Quand un côté du carnet est
-presque vide, beaucoup de participants voient le même signal et réagissent
-en même temps. Pour une stratégie haute fréquence qui achète quand
-$\Imb > 0{,}85$ avec une latence dans cette bande, \SI{31}{\percent} des
-ordres perdent la course.
-
-\begin{figure}[htbp]
-\centering
-\begin{subfigure}{\textwidth}
-  \centering
-  \includegraphics[width=\textwidth]{waiting_times.pdf}
-  \caption{}
-\end{subfigure}
-\begin{subfigure}{\textwidth}
-  \centering
-  \includegraphics[width=0.55\textwidth]{fast_trades.pdf}
-  \caption{}
-\end{subfigure}
-\caption{(a) Densité de $\log_{10}$ du temps d'attente entre événements dans
-le marché de référence, avec le mélange gaussien estimé, et zoom sur le
-délai d'aller-retour (bande : densité au-dessus de \SI{70}{\percent} du
-pic). (b) Déséquilibre avant les transactions rapides (temps d'attente dans
-la bande) et lentes.}
-\label{fig-horloge}
-\end{figure}
-
-\subsection{Impact de marché}
-
-\paragraph{Sans mémoire.}
-Nous simulons, dans le modèle estimé, \num{2000} métaordres d'achat de 89
-unités (\SI{10}{\percent} du volume horaire) exécutés en 10 minutes par
-ordres de 2 unités, puis observés 50 minutes de plus. Sans mémoire, le prix
-monte de \num{2,41} ticks pendant l'exécution et y reste : il conserve
-$\num{0,90 +- 0,17}$ de ce pic une heure après le début
-(\cref{fig-impact-sans}). C'est la première limite de la \cref{sec-hlr}.
+net au délai d'aller-retour (\cref{fig-defauts}b).
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{metaorder_no_memory.pdf}
-\caption{Modèle estimé sans mémoire. Gauche : trajectoire moyenne du mi-prix
-pendant et après un métaordre d'achat (zone grise : exécution), normalisée
-par sa valeur à la fin de l'exécution. Droite : temps d'attente entre
-événements, marché de référence et modèle à horloge exponentielle.}
-\label{fig-impact-sans}
+\caption{Les deux défauts du modèle de base. (a) Variation moyenne du
+mi-prix pendant et après un métaordre d'achat (\num{2000} trajectoires),
+normalisée par sa valeur à la fin de l'exécution (zone grise) ; bande :
+intervalle à \SI{95}{\percent}. (b) Densité du temps d'attente entre
+événements, en nanosecondes et en échelle logarithmique : marché de référence
+et modèle à horloge exponentielle.}
+\label{fig-defauts}
 \end{figure}
 
-\paragraph{Calibration de $m$.}
-Comme dans l'article, on cherche le $m$ pour lequel le niveau moyen après
-exécution, rapporté au pic, égale celui du profil cible. Avec quelques
-milliers de trajectoires (l'article en utilise jusqu'à \num{500000}), nous
-ajustons le pic et le niveau moyen sur l'heure qui suit, chacun comme
-fonction lisse de $m$ estimée en quatre valeurs, et lisons l'intersection :
-$m = 0{,}080$, intervalle bootstrap à \SI{90}{\percent}
-$[0{,}055 ; 0{,}090]$ (l'article trouve $0{,}036$ sur son modèle de PFE).
-Avec ce $m$, le pic tombe à \num{0,85} tick, la croissance pendant
-l'exécution devient concave (exposant \num{0,82} contre \num{1,10} sans
-mémoire) et le prix revient partiellement
-(\cref{fig-impact}).
+\subsection{Horloge en mélange et courses de latence}
+
+Dans le marché de référence, le mode des temps d'attente est à
+\SI{27}{\micro\second}, et \SI{20}{\percent} des temps d'attente sont plus
+courts. Les mélanges à cinq composantes estimés case par case reproduisent
+cette forme (\cref{fig-horloge}), et le BIC atteint son minimum à cinq
+composantes, comme dans l'article. Les transactions \og rapides\fg{}, dont le
+temps d'attente tombe dans la bande du mode et qui sont donc des réactions
+immédiates, sont nettement plus concentrées aux déséquilibres extrêmes que
+les autres (\cref{fig-rapides}) : \SI{24,5}{\percent} d'entre elles ont lieu
+à $|\Imb| = 1$, contre \SI{15,5}{\percent} des transactions lentes. Quand un
+côté du carnet est presque vide, beaucoup de participants voient le même
+signal et réagissent en même temps. Pour une stratégie haute fréquence qui
+achète quand $\Imb > 0{,}85$ avec une latence dans cette bande,
+\SI{31}{\percent} des ordres perdent la course ; avec l'horloge
+exponentielle, presque aucun.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{waiting_times.pdf}
+\caption{Temps d'attente entre événements du marché de référence, en
+nanosecondes et en échelle logarithmique. (a) Histogramme et mélange gaussien
+estimé (moyenne des mélanges des cases, pondérée par leurs effectifs).
+(b) Le mode, $10^{4{,}44}~\text{ns} \approx \SI{27}{\micro\second}$ (tirets),
+et la bande où la densité dépasse \SI{70}{\percent} de son maximum ; en encart,
+agrandissement autour du mode.}
+\label{fig-horloge}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{fast_trades.pdf}
+\caption{Déséquilibre juste avant les transactions du marché de référence :
+transactions rapides (temps d'attente dans la bande du mode, vert) et lentes
+(au-delà, bleu). C'est l'analyse de~\cite{noble2026}, appliquée au marché de
+référence.}
+\label{fig-rapides}
+\end{figure}
+
+\subsection{Impact avec mémoire}
+\label{sec-impact}
+
+\paragraph{Choix de $m$.}
+Nous avons suivi la démarche de l'article : on cherche le $m$ pour lequel le
+niveau moyen du prix sur l'heure qui suit l'exécution, rapporté au pic, égale
+celui du profil cible, soit $0{,}33$. Le carnet \code{09} mesure ce rapport
+sur 400 trajectoires pour $m = 0{,}03$, $0{,}05$, $0{,}07$ et $0{,}09$
+(l'article en utilise jusqu'à \num{500000}) et l'ajuste par une fonction lisse
+de $m$ (\cref{fig-calibration}). Le critère n'est jamais satisfait : le
+rapport reste entre $0{,}75$ et $0{,}88$, loin de la cible. Le carnet retient
+alors la valeur qui minimise l'écart restant, mesuré en ticks, soit
+$m = 0{,}080$. Cet écart diminue en partie parce que le pic lui-même diminue
+quand $m$ augmente : ce n'est donc pas une calibration, mais une
+\emph{valeur de travail}. La \cref{sec-sensibilite} mesure la sensibilité des
+résultats à $m$, et l'estimation par vraisemblance ci-dessous prendra le
+relais sur données réelles.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{calibration_m.pdf}
+\caption{Calibration de $m$ sur métaordre. Points : niveau moyen après
+l'exécution rapporté au pic, simulé sur 400 trajectoires par valeur de $m$
+(\num{2000} pour $m = 0$) ; courbe : rapport des ajustements quadratiques du
+niveau et du pic ; tirets : la cible ; trait vertical : la valeur retenue,
+$m = 0{,}080$.}
+\label{fig-calibration}
+\end{figure}
+
+\paragraph{Le métaordre avec mémoire.}
+Avec ce $m$ et \num{2000} trajectoires, le profil a néanmoins la forme
+attendue (\cref{fig-impact}a). Le pic tombe à \num{0,85} tick et la
+croissance pendant l'exécution devient concave (exposant \num{0,82},
+\cref{fig-impact}b). Le prix revient en partie, à $\num{0,26 +- 0,47}$ fois le
+pic au bout d'une heure, contre $0{,}21$ pour la cible. La largeur de cet
+intervalle, comme l'écart avec les rapports de la \cref{fig-calibration},
+rappelle que ces retours se mesurent mal avec quelques milliers de
+trajectoires.
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{impact.pdf}
-\caption{Métaordre d'achat avec et sans mémoire ($m = 0{,}080$,
-$\tau = \SI{50}{\second}$, \num{2000} trajectoires par courbe, mêmes
-graines). Gauche : trajectoire moyenne normalisée et profil cible ; bandes :
-intervalles à \SI{95}{\percent}. Droite : impact pendant l'exécution contre
-le volume exécuté, en échelles logarithmiques.}
+\caption{Métaordre d'achat sans mémoire (vert) et avec mémoire (orange,
+$m = 0{,}080$, $\tau = \SI{50}{\second}$), \num{2000} trajectoires par courbe,
+mêmes graines. (a) Variation moyenne du mi-prix, normalisée par sa valeur à la
+fin de l'exécution (zone grise), et profil cible (tirets) ; bandes :
+intervalles à \SI{95}{\percent}. (b) Impact moyen pendant l'exécution contre le
+volume exécuté, en échelles logarithmiques, avec les pentes ajustées.}
 \label{fig-impact}
 \end{figure}
 
-\begin{table}[htbp]
-\centering\small
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{lcccccccccccc}
-\toprule
-Demi-vie (s) & 0,01 & 0,03 & 0,08 & 0,23 & 0,66 & 1,87 & 5,34 & 15,2 & 43,3 & 123 & 351 & 1000 \\
-\midrule
-Article & 0 & 0,0002 & 0 & 0,0006 & 0 & 0 & 0,039 & 0,398 & 0,394 & 0,124 & 0,036 & 0,009 \\
-Nous & 0 & 0 & 0 & 0 & 0 & 0 & 0,038 & 0,399 & 0,393 & 0,124 & 0,037 & 0,009 \\
-\bottomrule
-\end{tabular}
-\caption{Poids $w_l$ du noyau $G(t) = (1 + t/50)^{-3/2}$ approché par douze
-exponentielles.}
-\label{tab-noyau}
-\end{table}
+\paragraph{Estimation par maximum de vraisemblance.}
+La calibration sur métaordre suppose un profil cible et coûte cher en
+simulation. L'alternative, que nous appliquerons aux données réelles, estime
+$(\tau, \beta, m)$, avec $G(t) = (1 + t/\tau)^{-\beta}$, directement sur le
+flux de transactions observé : à $(\tau, \beta)$ fixés, la vraisemblance est
+concave en $m$ (\cref{ann-vraisemblance}). Sur \num{1306297} événements du
+marché de référence, elle donne $\hat\tau = \SI{196}{\second}$,
+$\hat\beta = 1{,}76$ et $\hat m = 0{,}025$, pour des valeurs vraies
+$\SI{120}{\second}$, $1{,}3$ et $0{,}03$ : $\tau$ et $\beta$ se compensent le
+long d'une crête de la vraisemblance, mais le noyau estimé reste proche du
+vrai sur le quart d'heure représenté (\cref{fig-noyaux-mv}), et $m$ est bien retrouvé.
 
-\paragraph{Par maximum de vraisemblance.}
-La calibration sur métaordre suppose un profil cible. L'alternative, que
-nous appliquerons aux données réelles, estime $(\tau, \beta, m)$ avec
-$G(t) = (1 + t/\tau)^{-\beta}$ directement sur le flux de transactions
-observé (\cref{ann-vraisemblance}). Sur \num{1306297} événements du marché de
-référence, elle donne $\hat\tau = \SI{196}{\second}$, $\hat\beta = 1{,}76$
-et $\hat m = 0{,}025$ pour des valeurs vraies $\SI{120}{\second}$, $1{,}3$
-et $0{,}03$ : $\tau$ et $\beta$ se compensent le long d'une crête de la
-vraisemblance, et le noyau estimé est proche du vrai sur les premières
-minutes.
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{kernels.pdf}
+\caption{Noyau de la mémoire, $G(t) = (1 + t/\tau)^{-\beta}$ : celui de
+l'article ($\tau = \SI{50}{\second}$, $\beta = 1{,}5$), qu'utilise le
+simulateur ; celui qu'estime le maximum de vraisemblance sur le marché de
+référence ; et le vrai noyau de ce marché ($\tau = \SI{120}{\second}$,
+$\beta = 1{,}3$, tirets).}
+\label{fig-noyaux-mv}
+\end{figure}
 
 % ===========================================================================
-\section{Stratégie à seuils et seuils optimaux}
+\section{Une stratégie à seuils}
 \label{sec-strategie}
 % ===========================================================================
 
-\subsection{La question}
+\subsection{La stratégie et la question}
 
-La stratégie de~\cite[\S5.1]{noble2026} achète au meilleur prix vendeur
-quand $\alpha_t > \theta$, vend quand $\alpha_t < -\theta$, par ordres d'au
-plus $\qmax$ unités, en gardant sa position dans $[-\Ibar, \Ibar]$. Nous
-cherchons $(\theta, \Ibar, \qmax)$ qui maximise son \PnL{} journalier
-espéré. C'est la plus simple des politiques qu'un agent pourrait apprendre :
-elle servira de référence, et l'optimiser révèle si le simulateur définit un
-problème qui a une solution. Avec le signal de la \cref{sec-nrs}
-(écart-type stationnaire $0{,}5$, temps de retour 6 minutes, $\lambda = 2$),
-suivre $\alpha$ rapporte et en prendre le contre-pied perd à toutes les
-tailles de position (\cref{tab-sens}).
+La stratégie de moyenne fréquence de~\cite[\S5.1]{noble2026} suit le signal
+$\alpha$ : elle achète au meilleur prix vendeur quand $\alpha_t > \theta$,
+vend au meilleur prix acheteur quand $\alpha_t < -\theta$, par ordres d'au
+plus $\qmax$ unités, en gardant sa position dans $[-\Ibar, \Ibar]$. Elle ne
+trade qu'à un tick de spread. Nous cherchons les paramètres
+$(\theta, \Ibar, \qmax)$ qui maximisent son \PnL{} journalier espéré. C'est la
+plus simple des politiques qu'un agent pourrait apprendre : elle fixe une
+référence pour la suite, et l'optimiser teste la propriété de la
+\cref{sec-malpose}, puisque $\Ibar$ et $\qmax$ fixent la taille $\mu$.
 
-\begin{table}[htbp]
-\centering\small
-\begin{tabular}{rccc}
-\toprule
-$\Ibar$ & Suivre $\alpha$ & Contre-pied & Différence (mêmes jours) \\
-\midrule
-10 & \num{+324 +- 99} & \num{-661 +- 98} & \num{+985 +- 151} \\
-30 & \num{+874 +- 328} & \num{-2508 +- 217} & \num{+3383 +- 362} \\
-60 & \num{+1277 +- 674} & \num{-5910 +- 715} & \num{+7187 +- 1166} \\
-\bottomrule
-\end{tabular}
-\caption{\PnL{} journalier moyen (ticks $\times$ unités) et intervalle à
-\SI{95}{\percent}, marché complet, $\theta = 0{,}6$, $\qmax = 5$, 24 jours
-communs.}
-\label{tab-sens}
-\end{table}
+Le signal a un écart-type stationnaire de $0{,}5$, un temps de retour à zéro
+de 6 minutes et $\lambda_\alpha = 2$. Il est exploitable dans le simulateur :
+à $\theta = 0{,}6$, $\qmax = 5$ et $\Ibar = 30$, suivre $\alpha$ rapporte
+\num{+874 +- 328} ticks $\times$ unités par jour, alors qu'en prendre le
+contre-pied en perd \num{2508 +- 217}.
 
 \subsection{Protocole}
 \label{sec-protocole}
@@ -759,22 +1299,24 @@ communs.}
 L'unité de Monte-Carlo est une journée de 10\,h à 15\,h\,30. La stratégie
 part sans position, d'un carnet neuf, d'une mémoire vide et d'un $\alpha$
 tiré dans sa loi stationnaire, trade jusqu'à la clôture, puis solde sa
-position par ordres au marché dans le même carnet simulé : le coût de
-sortie, impact compris, est compté. Les \PnL{} sont en ticks $\times$
-unités.
+position par ordres au marché dans le même carnet simulé : le coût de sortie,
+impact compris, est compté. Les \PnL{} sont exprimés en ticks $\times$ unités
+(un tick vaut 0,01\,\$, une unité une taille médiane d'événement).
 
 \paragraph{Nombres aléatoires communs.}
-Toutes les configurations évaluées avec la même graine voient le même chemin
-de $\alpha$ et le même hasard de marché : nous les comparons par différences
-appariées jour par jour. C'est indispensable, car le \PnL{} journalier est
-très bruité (écart-type de l'ordre de \num{2400} à l'optimum). L'étude
-complète représente \num{4440} journées simulées.
+Une journée est identifiée par une graine. Toutes les configurations évaluées
+avec la même graine voient le même chemin de $\alpha$ et le même hasard de
+marché : nous les comparons par différences appariées, jour par jour. C'est
+indispensable, car le \PnL{} journalier est très bruité (écart-type de
+l'ordre de \num{2400} à l'optimum). L'étude complète représente \num{4440}
+journées simulées.
 
 \paragraph{Quatre marchés.}
 Le modèle est celui de la \cref{sec-resultats}, avec $\tau = \SI{50}{\second}$,
-$\beta = 1{,}5$ et $m = 0{,}080$, dans quatre versions qui ajoutent chacune un
-mécanisme (\cref{tab-marches}). La recherche se fait dans le marché complet ;
-la \cref{fig-journee} en montre une journée.
+$\beta = 1{,}5$ et la valeur de travail $m = 0{,}080$ (\cref{sec-impact}),
+dans quatre versions qui ajoutent chacune un
+mécanisme (\cref{tab-marches}). Le marché complet est le plus réaliste : c'est
+là que se fait la recherche. La \cref{fig-journee} en montre une journée.
 
 \begin{table}[htbp]
 \centering\small
@@ -796,88 +1338,63 @@ complet & oui & oui & mélange & $\approx \SI{27}{\micro\second}$, courses \\
 \centering
 \includegraphics[width=\textwidth]{one_day.pdf}
 \caption{Une journée dans le marché complet, $\theta = 0{,}6$, $\Ibar = 30$,
-$\qmax = 5$. La position suit le signe de $\alpha$ et se retourne quand
-$\alpha$ franchit un seuil ; pendant les phases acheteuses, la mémoire
-$m\phi_t$ est positive \SI{81}{\percent} du temps et pousse le prix contre
-la stratégie (corrélation des deux composantes du biais : $-0{,}49$).}
+$\qmax = 5$. De haut en bas : le signal $\alpha$ et les seuils $\pm\theta$ ; la
+position, qui se retourne quand $\alpha$ franchit un seuil (10 retournements
+dans la journée) ; le mi-prix ; la mémoire $m\phi_t$, qui favorise les ventes
+quand elle est positive et les achats quand elle est négative, donc pousse le
+prix contre la position que l'agent vient de construire ; le \PnL{} cumulé,
+position valorisée au mi-prix, soit \num{+1985} une fois la position soldée.}
 \label{fig-journee}
 \end{figure}
 
-\subsection{Sans mémoire, le problème est mal posé}
-\label{sec-malpose}
+\subsection{Sans mémoire, la meilleure position est la plus grande}
+\label{sec-ablation}
 
-\paragraph{L'argument.}
-Dans un modèle d'impact linéaire de type propagateur~\cite{gatheral2010}, si
-la stratégie échange les quantités $x_1, \dots, x_N$ aux dates
-$t_1 < \dots < t_N$ et finit sans position, son \PnL{} se décompose
-(\cref{ann-allerretour}) en
-\[
-  \text{\PnL} \;=\; \underbrace{\sum_{k} Q_k \bigl(S^0_{t_{k+1}} - S^0_{t_k}\bigr)}_{\text{gain du signal}}
-  \;-\; \underbrace{\tfrac12\, x^\top M x}_{\text{coût d'impact}}
-  \;-\; \text{coût du spread},
-  \qquad M_{ij} = K(|t_i - t_j|),
-\]
-où $S^0$ est le prix sans la stratégie, $Q_k$ sa position et $K$ la réponse
-du prix à une transaction unitaire. Gain et coût du spread sont linéaires
-dans l'échelle des positions, le coût d'impact est quadratique, et tout se
-joue sur $K$ :
+La \cref{fig-ablation} évalue $\theta = 0{,}6$ et $\qmax = 5$ dans les quatre
+marchés, sur les mêmes 24 jours, pour $\Ibar$ de 5 à 120 unités. Elle
+reproduit point par point les trois cas de la \cref{sec-malpose}.
 \begin{itemize}
-  \item \emph{sans mémoire}, l'impact est à peu près permanent
-    (\cref{fig-impact-sans}) ; si $K \equiv k$,
-    $x^\top M x = k(\sum_i x_i)^2 = 0$ : un aller-retour ne coûte rien
-    au-delà du spread, le \PnL{} est proportionnel à l'échelle des positions
-    et il n'y a pas d'optimum intérieur ;
-  \item \emph{avec mémoire}, la force de rappel fait décroître la réponse,
-    $K(t) = \kappa + \sum_l a_l e^{-\rho_l t}$ avec $a_l \geq 0$ ; si le
-    retour est partiel ($\kappa \geq 0$), $M$ est définie positive
-    (\cref{prop-definie}), le \PnL{} espéré vaut $\mu A - \mu^2 B$ en
-    l'échelle $\mu$, avec $B > 0$, et il a un maximum unique ;
-  \item \emph{si seules les transactions des autres alimentent la mémoire},
-    $K$ reste constant pour la stratégie : la mémoire réduit seulement son
-    avantage $A$.
+  \item \emph{Sans mémoire}, le \PnL{} est proportionnel à $\Ibar$ : de 84 à
+    102 ticks $\times$ unités par jour et par unité de position autorisée, à
+    toutes les valeurs essayées, jusqu'à \num{+12265} par jour à
+    $\Ibar = 120$. C'est $J(\mu) = \mu A$ : le problème est mal posé.
+  \item \emph{Avec la mémoire des seules transactions du marché}, la pente
+    est divisée par deux, mais la croissance demeure : la mémoire réduit
+    l'avantage $A$ sans créer de coût $B$.
+  \item \emph{Dès que les transactions de l'agent alimentent la mémoire}, le
+    \PnL{} par unité de position décroît avec $\Ibar$ ; le \PnL{} total
+    plafonne vers $\Ibar = 60$ (\num{+1277 +- 674} par jour dans le marché
+    complet) puis redevient nul ou négatif (\num{-946 +- 1791} à
+    $\Ibar = 120$). C'est $J(\mu) = \mu A - \mu^2 B$ avec $B > 0$.
 \end{itemize}
-L'argument linéarise le modèle, mais sa conclusion ne dépend que de ce
-qu'un aller-retour coûte plus que linéairement en sa taille. Il donne aussi
-une condition : si $m$ est trop grand, le prix repasse sous son point de
-départ ($\kappa < 0$), $M$ peut perdre sa positivité et un aller-retour peut
-rapporter par le seul impact de la stratégie, ce qui est une manipulation de
-prix au sens de~\cite{gatheral2010}.
-
-\paragraph{Ce que montre la simulation.}
-La \cref{fig-ablation} évalue $\theta = 0{,}6$, $\qmax = 5$ dans les quatre
-marchés, sur les mêmes 24 jours. Sans mémoire, le \PnL{} est proportionnel à
-$\Ibar$ (84 à 102 par jour et par unité de position autorisée, jusqu'à
-\num{+12265} par jour à $\Ibar = 120$). La mémoire des seules transactions du
-marché divise la pente par deux, mais la croissance demeure. Dès que les
-transactions de la stratégie alimentent la mémoire, le \PnL{} plafonne vers
-$\Ibar = 60$ (\num{+1277 +- 674} dans le marché complet) puis redevient nul
-ou négatif (\num{-946 +- 1791} à $\Ibar = 120$). L'horloge en mélange et les
-courses changent peu de chose en plus : pour cette stratégie de moyenne
-fréquence, le retournement vient de l'empreinte de la stratégie dans la
-mémoire, conformément à l'argument.
+L'horloge en mélange et les courses changent peu de chose en plus : pour
+cette stratégie de moyenne fréquence, le retournement vient de l'empreinte de
+l'agent dans la mémoire.
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{memory_regimes.pdf}
-\caption{\PnL{} journalier moyen en fonction de la position maximale $\Ibar$
-dans les quatre marchés ($\theta = 0{,}6$, $\qmax = 5$, mêmes 24 jours par
-point ; bandes : intervalles à \SI{95}{\percent}). (a) \PnL{} ; (b) le même,
-divisé par $\Ibar$.}
+\caption{\PnL{} journalier moyen en fonction de la position maximale $\Ibar$,
+dans les quatre marchés ($\theta = 0{,}6$, $\qmax = 5$, mêmes 24 jours pour
+chaque point ; bandes : intervalles à \SI{95}{\percent}). (a) \PnL{} ; (b) le
+même, divisé par $\Ibar$ : plat sans mémoire, décroissant quand la mémoire
+inclut l'agent.}
 \label{fig-ablation}
 \end{figure}
 
 \subsection{Taille des ordres}
 
 Dans le marché complet, à $\theta = 0{,}6$ et $\Ibar = 60$, les gros ordres
-font nettement mieux (\cref{tab-qmax}) : la mémoire charge $\sqrt{V}$ par
-transaction, si bien qu'une position construite en peu de grosses
-transactions laisse moins de trace (une transaction de 20 ajoute 4,5 à
-$\phi$, quatre de 5 en ajoutent 8,9), et moins d'ordres, c'est moins de
-courses perdues. Au-delà d'environ 40 unités, le plafond ne joue presque
-plus, car un ordre est aussi plafonné par la meilleure file. Nous retenons
-$\qmax = 80$, c'est-à-dire \og prendre ce qu'offre la meilleure file\fg{}. Ce
-résultat repose sur le choix de modélisation en $\sqrt{V}$, que seules des
-données permettront de confirmer.
+font nettement mieux (\cref{tab-qmax}). Deux effets y contribuent. La
+mémoire charge $\sqrt{V}$ par transaction, si bien qu'une position construite
+en peu de grosses transactions laisse moins de trace : une transaction de 20
+unités ajoute $\sqrt{20} \approx 4{,}5$ à $\phi$, quatre de 5 en ajoutent
+$4\sqrt5 \approx 8{,}9$. Et moins d'ordres, c'est moins de courses perdues.
+Au-delà d'environ 40 unités, le plafond ne joue presque plus, car un ordre est
+aussi limité par la meilleure file. Nous retenons $\qmax = 80$, c'est-à-dire
+\og prendre ce qu'offre la meilleure file\fg{}. Ce résultat repose sur le
+choix de modélisation en $\sqrt{V}$, que seules des données permettront de
+confirmer.
 
 \begin{table}[htbp]
 \centering\small
@@ -893,50 +1410,66 @@ $\qmax$ & \PnL{} journalier & Écart au meilleur (mêmes jours) & Exécutions / 
 \bottomrule
 \end{tabular}
 \caption{Effet de la taille maximale des ordres, marché complet,
-$\theta = 0{,}6$, $\Ibar = 60$, 48 jours communs.}
+$\theta = 0{,}6$, $\Ibar = 60$, 48 jours communs ; intervalles à
+\SI{95}{\percent}.}
 \label{tab-qmax}
 \end{table}
 
 \subsection{Le paysage \texorpdfstring{$(\theta, \Ibar)$}{(theta, I)} et la sélection}
 
-Nous évaluons une grille $7 \times 8$, $\theta$ de $0{,}3$ à $1{,}2$ et
-$\Ibar$ de 15 à 240, dans le marché sans mémoire (8 jours par case) et dans
-le marché complet (16 jours par case), puis nous sélectionnons par
-élimination successive (\emph{racing}) dans le marché complet : les 10
+Nous évaluons ensuite une grille $7 \times 8$, avec $\theta$ de $0{,}3$ à
+$1{,}2$ et $\Ibar$ de 15 à 240, dans le marché sans mémoire (8 jours par
+case) et dans le marché complet (16 jours par case), puis nous sélectionnons
+par élimination successive (\emph{racing}) dans le marché complet : les 10
 meilleures configurations reçoivent 48 jours, les 3 meilleures de celles-ci
-144 jours.
+144 jours, sur des jours communs à chaque tour.
 
 Sans mémoire (\cref{fig-paysage}a), le \PnL{} croît avec $\Ibar$ à tous les
-seuils : la meilleure case est le coin $\theta = 0{,}45$, $\Ibar = 240$, et
-une grille plus large la repousserait plus loin. Dans le marché complet
-(\cref{fig-paysage}b), la région rentable est une \emph{crête} : la
-meilleure position croît avec le seuil, car un seuil plus haut retourne la
-position moins souvent, paie moins souvent l'impact d'un retournement et
-peut se permettre une position plus grande. Le long de la crête, le \PnL{}
-est presque plat, d'où trois finalistes proches.
+seuils : la meilleure case est le coin $\theta = 0{,}45$, $\Ibar = 240$, à
+\num{+32061} par jour, et une grille plus large la repousserait plus loin.
+Dans le marché complet (\cref{fig-paysage}b), la région rentable est une
+\emph{crête} : la meilleure position croît avec le seuil, d'environ 90 unités
+pour $\theta = 0{,}45$--$0{,}6$ à 120 pour $\theta = 0{,}75$--$0{,}9$ et 180
+ou plus au-delà. Un seuil plus haut retourne la position moins souvent, paie
+moins souvent l'impact d'un retournement et peut donc se permettre une
+position plus grande. Sous la crête, un seuil bas et une grosse position
+perdent lourdement (environ \num{-24000} par jour en $\theta = 0{,}3$,
+$\Ibar = 240$). Le long de la crête, le \PnL{} est presque plat, d'où trois
+finalistes proches à l'issue du racing.
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{landscape.pdf}
 \caption{\PnL{} journalier moyen sur la grille $(\theta, \Ibar)$,
-$\qmax = 80$. (a) Marché sans mémoire, 8 jours par case. (b) Marché
-complet, 16 jours par case ; contours épais : les tours successifs du
-racing. Pertes en rouge, gains en bleu.}
+$\qmax = 80$ ; dans les cases, en milliers de ticks $\times$ unités. (a) Marché sans mémoire, 8 jours
+par case ; encadrée : la meilleure case. (b) Marché complet, 16 jours par
+case ; encadrées : les 10 configurations du premier tour du racing (trait
+fin), ses 3 finalistes (trait moyen) et son vainqueur, $\theta = 0{,}9$ et
+$\Ibar = 120$ (trait épais). Pertes en rouge, gains en bleu.}
 \label{fig-paysage}
 \end{figure}
 
 \paragraph{Hors échantillon.}
-Le vainqueur d'un racing est biaisé vers le haut (\og malédiction du
-vainqueur\fg{}). Les trois finalistes et la configuration que choisirait un
-simulateur sans mémoire sont donc réévalués sur 160 jours jamais utilisés
-(\cref{tab-oos,fig-oos}). Le vainqueur du racing ne tient pas, et les deux
-autres finalistes sont à égalité ; nous retenons le moins risqué,
-$\theta = 0{,}6$, $\Ibar = 90$. Comme ce choix a regardé ces jours, il est
-mesuré une dernière fois sur 160 autres jours : \num{+2463 +- 368} par jour,
-\SI{16}{\percent} de jours perdants. La configuration que recommanderait un
-simulateur sans mémoire perd \num{14883 +- 1582} par jour dans le marché
-complet, \SI{92}{\percent} des jours : les paramètres issus d'un simulateur
-sans mémoire ne sont pas seulement sous-optimaux, ils sont ruineux.
+Le vainqueur d'un racing est biaisé vers le haut : parmi des configurations
+de qualité voisine, celle qui a tiré les jours les plus favorables tend à
+gagner (\og malédiction du vainqueur\fg{}). Les trois finalistes et la
+configuration que choisirait un simulateur sans mémoire sont donc réévalués
+sur 160 jours jamais utilisés (\cref{tab-oos}). Le vainqueur du racing ne
+tient pas (\num{+1837} par jour au lieu de \num{+2809}), et les deux autres
+finalistes sont à égalité ($72 \pm 570$ d'écart). Nous retenons le moins
+risqué, $\theta = 0{,}6$ et $\Ibar = 90$ : même espérance que
+$(0{,}75 ; 120)$ avec une position plus petite, un écart-type journalier plus
+faible et deux fois moins de jours perdants. Comme ce choix a regardé ces
+jours, il est mesuré une dernière fois sur 160 autres jours, qui ne servent à
+rien d'autre : \num{+2463 +- 368} par jour, \SI{16}{\percent} de jours
+perdants, pire journée \num{-2996}.
+
+La configuration que recommanderait un simulateur sans mémoire,
+$\theta = 0{,}45$ et $\Ibar = 240$, perd \num{14883 +- 1582} par jour dans le
+marché complet, et perd de l'argent \SI{92}{\percent} des jours. Les
+paramètres issus d'un simulateur sans mémoire ne sont pas seulement
+sous-optimaux : ils sont ruineux. C'est, en petit, ce qu'apprendrait un agent
+entraîné dans un tel simulateur.
 
 \begin{table}[htbp]
 \centering\small
@@ -952,27 +1485,21 @@ choix sans mémoire & 0,45 & 240 & --- & \num{-14883 +- 1582} & \num{-17371 +- 1
 \bottomrule
 \end{tabular}
 \caption{Finalistes réévalués sur 160 jours frais dans le marché complet
-($\qmax = 80$) ; \PnL{} journalier moyen avec intervalle à
-\SI{95}{\percent}.}
+($\qmax = 80$) ; \PnL{} journalier moyen avec intervalle à \SI{95}{\percent}.
+La colonne \og Racing\fg{} donne le \PnL{} moyen sur les jours du racing.}
 \label{tab-oos}
 \end{table}
 
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=\textwidth]{out_of_sample.pdf}
-\caption{(a) \PnL{} des finalistes et du choix sans mémoire sur les jours
-frais (intervalles à \SI{95}{\percent}). (b) Distribution du \PnL{}
-journalier de la configuration retenue sur ses jours de confirmation.}
-\label{fig-oos}
-\end{figure}
-
 \subsection{Sensibilité à l'intensité de l'impact}
+\label{sec-sensibilite}
 
-Le multiplicateur $m$ est le paramètre le moins bien connu. La position
-optimale décroît quand l'impact se renforce (\cref{fig-sensibilite}) : 90
-unités pour $m = 0{,}090$, 120 pour $0{,}080$, 180 pour $0{,}055$ et 240 ou
-plus pour $0{,}036$. Les deux erreurs possibles n'ont pas le même coût :
-dimensionner pour un impact faible quand il est fort est ruineux
+Le multiplicateur $m$ est le paramètre le moins bien connu
+(\cref{sec-impact}). La position optimale décroît quand l'impact se renforce
+(\cref{fig-sensibilite}) : 90 unités pour $m = 0{,}090$, 120 pour $0{,}080$,
+180 pour $0{,}055$ et 240 ou plus pour $0{,}036$, la valeur de l'article.
+C'est la prédiction de la \cref{prop-definie} : $\mu^\ast = A/(2B)$ diminue
+quand le coût $B$ augmente. Les deux erreurs possibles n'ont pas le même
+coût : dimensionner pour un impact faible quand il est fort est ruineux
 ($\Ibar = 240$ perd environ \num{8200} par jour à $m = 0{,}080$), alors que
 l'inverse laisse seulement de l'argent sur la table ($\Ibar = 90$ gagne
 encore \num{+6454} par jour à $m = 0{,}036$, contre \num{+10186} à
@@ -981,24 +1508,27 @@ prudent.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.8\textwidth]{sensitivity_m.pdf}
+\includegraphics[width=0.85\textwidth]{sensitivity_m.pdf}
 \caption{\PnL{} journalier moyen en fonction de $\Ibar$ pour quatre valeurs
-de $m$ (marché complet, $\theta = 0{,}6$, $\qmax = 80$, 16 jours communs) ;
-cercles : la meilleure position pour chaque $m$.}
+de $m$ (marché complet, $\theta = 0{,}6$, $\qmax = 80$, 16 jours communs ;
+bandes : intervalles à \SI{95}{\percent}) ; cercles : la meilleure position
+pour chaque $m$.}
 \label{fig-sensibilite}
 \end{figure}
 
 \subsection{Bilan}
 
 Dans le marché complet, les paramètres retenus sont $\theta = 0{,}6$ (soit
-$1{,}2$ écart-type de $\alpha$), $\Ibar = 90$ et $\qmax = 80$, pour un \PnL{}
-espéré de \num{+2463 +- 368} par jour, mesuré sur des jours indépendants de
-la sélection. Trois enseignements valent au-delà de ces valeurs : c'est
-l'entrée des transactions \emph{de la stratégie} dans la mémoire qui rend le
-problème bien posé ; l'optimum est une crête et la sélection doit être
-vérifiée hors échantillon ; la réponse dépend fortement de $m$, ce qui fait
-de la calibration de l'impact sur données réelles la priorité. Le niveau du
-\PnL{} reflète la force d'un signal inventé, pas une opportunité réelle.
+$1{,}2$ écart-type de $\alpha$, dépassé \SI{23}{\percent} du temps),
+$\Ibar = 90$ et $\qmax = 80$, pour un \PnL{} espéré de \num{+2463 +- 368}
+ticks $\times$ unités par jour, mesuré sur des jours indépendants de la
+sélection. Trois enseignements valent au-delà de ces valeurs : c'est
+l'entrée des transactions \emph{de l'agent} dans la mémoire qui rend le
+problème bien posé, comme le prédit la \cref{sec-malpose} ; l'optimum est une
+crête, et la sélection doit être vérifiée hors échantillon ; la réponse
+dépend fortement de $m$, ce qui fait de la calibration de l'impact sur
+données réelles la priorité. Le niveau du \PnL{}, lui, reflète la force d'un
+signal inventé, pas une opportunité réelle.
 
 % ===========================================================================
 \section{Conclusion et suite du projet}
@@ -1007,35 +1537,39 @@ de la calibration de l'impact sur données réelles la priorité. Le niveau du
 
 Nous disposons d'un simulateur qui implémente le modèle de~\cite{noble2026}
 dans son intégralité, testé brique par brique, avec une chaîne
-estimer--simuler--valider rendue cohérente par la correction de deux biais
-des estimateurs. Surtout, l'étude de la stratégie à seuils établit la
-propriété dont dépend la suite : à condition que les transactions de l'agent
-alimentent la mémoire, le problème d'optimisation a une solution intérieure,
-alors qu'il n'en a pas dans un simulateur sans mémoire, dont les paramètres
-optimaux se révèlent ruineux dans le marché complet.
+estimer--simuler--valider rendue cohérente par la correction de deux biais des
+estimateurs. Surtout, nous savons pourquoi ce modèle convient à notre
+problème et le modèle original non : sans mémoire de l'impact, le problème
+de l'agent est mal posé et ses solutions sont ruineuses dans un marché qui se
+souvient ; avec une mémoire qui enregistre les transactions de l'agent, il
+est bien posé, et la même propriété exclut les allers-retours rentables par
+le seul impact. La stratégie à seuils confirme cette analyse et fournit une
+référence chiffrée.
 
 La seconde moitié du projet s'organise en quatre chantiers.
 \begin{enumerate}[label=\arabic*.]
   \item \textbf{Données réelles.} Estimer le modèle sur des données de
     carnet, vérifier les faits stylisés, puis calibrer la mémoire par la
-    vraisemblance de l'\cref{ann-vraisemblance}. Le code n'attend qu'un
-    chargeur de données dans \code{data/} ; l'agrégation des messages de
-    l'article est déjà implémentée.
-  \item \textbf{Ordres passifs.} Permettre à l'agent de placer et d'annuler
-    des ordres limites, en suivant sa position dans la file. C'est aussi la
-    condition pour étudier le spoofing : aujourd'hui l'agent n'envoie que des
-    ordres au marché.
-  \item \textbf{Environnement d'apprentissage.} État (déséquilibre, spread,
-    position, signal, mémoire, heure), actions, récompense (\PnL{} avec
-    pénalité de risque) ; la stratégie à seuils sert de référence et le
-    protocole de la \cref{sec-protocole} servira à évaluer les politiques
-    apprises.
-  \item \textbf{Contraintes anti-manipulation.} Traduire l'interdiction des
-    manipulations en contraintes sur l'agent, et vérifier que la réaction du
-    simulateur à un gros ordre limite est réaliste : la mémoire actuelle ne
-    contient que les transactions, et la garantie de
-    l'\cref{ann-allerretour} ne couvre pas les manipulations par ordres
-    limites.
+    vraisemblance de l'\cref{ann-vraisemblance}, qui ne dépend pas d'un
+    profil cible et que nous avons validée sur le marché de référence. Le
+    code n'attend qu'un chargeur de données dans \code{data/}.
+  \item \textbf{Environnement d'apprentissage.} Définir l'état (déséquilibre,
+    spread, position, signal, mémoire, heure), les actions (ordres au marché
+    puis ordres limites) et la récompense (\PnL{} avec pénalité de risque) ;
+    la stratégie à seuils sert de référence, et le protocole de la
+    \cref{sec-protocole} (nombres aléatoires communs, jours frais) servira à
+    évaluer les politiques apprises.
+  \item \textbf{Ordres limites.} Permettre à l'agent de placer et d'annuler
+    des ordres limites, en suivant sa position dans la file. C'est la
+    condition pour qu'il puisse fournir de la liquidité, et pour étudier le
+    spoofing : aujourd'hui, l'agent n'envoie que des ordres au marché.
+  \item \textbf{Contraintes anti-manipulation.} La garantie de la
+    \cref{sec-bienpose} ne couvre que les transactions. Pour les ordres
+    limites, il faudra d'une part vérifier que la réaction du simulateur à un
+    gros ordre affiché est réaliste (la mémoire actuelle ne voit que les
+    transactions), d'autre part traduire l'interdiction du spoofing en
+    contraintes sur l'agent : restrictions de l'espace d'actions, pénalité
+    sur les annulations rapides de gros ordres, ou détection a posteriori.
 \end{enumerate}
 
 % ===========================================================================
@@ -1050,10 +1584,8 @@ J.-P.~Bouchaud, J.~D.~Farmer, F.~Lillo.
 \newblock How markets slowly digest changes in supply and demand.
 \newblock In \emph{Handbook of Financial Markets: Dynamics and Evolution}, p.~57--160. Elsevier, 2009.
 
-\bibitem{cont2014}
-R.~Cont, A.~Kukanov, S.~Stoikov.
-\newblock The price impact of order book events.
-\newblock \emph{Journal of Financial Econometrics}, 12(1):47--88, 2014.
+\bibitem{doddfrank}
+Dodd--Frank Wall Street Reform and Consumer Protection Act, Pub.\ L.\ 111-203, 2010, section 747 (\emph{disruptive practices}, dont le spoofing).
 
 \bibitem{gatheral2010}
 J.~Gatheral.
@@ -1070,10 +1602,13 @@ W.~Huang, M.~Rosenbaum.
 \newblock Ergodicity and diffusivity of Markovian order book models: a general framework.
 \newblock \emph{SIAM Journal on Financial Mathematics}, 8(1):874--900, 2017.
 
-\bibitem{jusselin2020}
-P.~Jusselin, M.~Rosenbaum.
-\newblock No-arbitrage implies power-law market impact and rough volatility.
-\newblock \emph{Mathematical Finance}, 30(4):1309--1336, 2020.
+\bibitem{huberman2004}
+G.~Huberman, W.~Stanzl.
+\newblock Price manipulation and quasi-arbitrage.
+\newblock \emph{Econometrica}, 72(4):1247--1275, 2004.
+
+\bibitem{mar2014}
+Règlement (UE) n\textsuperscript{o}~596/2014 du Parlement européen et du Conseil du 16 avril 2014 sur les abus de marché, article~12 et annexe~I.
 
 \bibitem{meyn1993}
 S.~P.~Meyn, R.~L.~Tweedie.
@@ -1090,10 +1625,10 @@ S.~Souilmi.
 \newblock \emph{Queue-Reactive}, implémentation de~\cite{noble2026}.
 \newblock \url{https://github.com/SaadSouilmi/Queue-Reactive}.
 
-\bibitem{stoikov2018}
-S.~Stoikov.
-\newblock The micro-price: a high-frequency estimator of future prices.
-\newblock \emph{Quantitative Finance}, 18(12):1959--1966, 2018.
+\bibitem{sutton2018}
+R.~S.~Sutton, A.~G.~Barto.
+\newblock \emph{Reinforcement Learning: An Introduction}, 2\textsuperscript{e} édition.
+\newblock MIT Press, 2018.
 \end{thebibliography}
 
 % ===========================================================================
@@ -1101,32 +1636,97 @@ S.~Stoikov.
 \appendix
 % ===========================================================================
 
+\section{Ergodicité du modèle original}
+\label{ann-ergodicite}
+
+\paragraph{Loi stationnaire d'une file du modèle I.}
+Une file du modèle I est un processus de naissance et de mort sur $\N$ : elle
+passe de $n$ à $n+1$ au taux $\lambda^L(n)$ et de $n$ à $n-1$ au taux
+$\mu(n)$, avec $\mu(0) = 0$. Pour un tel processus, la seule façon de passer
+de $\{0, \dots, n\}$ à $\{n+1, n+2, \dots\}$ est le saut $n \to n+1$ ; à
+l'équilibre, le flux de probabilité à travers chaque coupure doit donc être
+nul : $\pi(n)\lambda^L(n) = \pi(n+1)\mu(n+1)$. Par récurrence,
+\[
+  \pi(n) = \pi(0) \prod_{j=0}^{n-1} \frac{\lambda^L(j)}{\mu(j+1)},
+  \qquad
+  \pi(0) = \Bigl(1 + \sum_{n \geq 1}\prod_{j=0}^{n-1} \frac{\lambda^L(j)}{\mu(j+1)}\Bigr)^{-1},
+\]
+qui définit une probabilité si et seulement si la série converge, par exemple
+si $\lambda^L(j)/\mu(j+1) \leq r < 1$ pour $j$ assez grand. La loi
+stationnaire ne dépend que de ces rapports : deux actifs aux flux très
+différents peuvent avoir le même profil de carnet.
+
+\paragraph{Démonstration du \cref{thm-ergodicite}.}
+On applique le critère de Foster--Lyapunov pour les processus de sauts à temps
+continu~\cite{meyn1993} : s'il existe une fonction $V \geq 1$ dont les
+ensembles de niveau $\{V \leq c\}$ sont finis, et des constantes
+$\varepsilon, b > 0$ telles que le générateur vérifie
+$\mathcal{L}V \leq -\varepsilon V + b$, alors le processus n'explose pas et il
+est récurrent positif ; irréductible, il admet une unique loi invariante, vers
+laquelle il converge, un processus à temps continu ne connaissant pas de
+périodicité. Ici
+$\mathcal{L}V(q) = \sum_i \bigl[f_i(q)\,(V(q + e_i) - V(q)) + g_i(q)\,(V(q - e_i) - V(q))\bigr]$.
+
+Soit $z > 1$ et $V(q) = \sum_{i} z^{(q_i - C)^+}$, somme sur les $2K$ files.
+Ses ensembles de niveau sont finis. Notons $\Delta_i^\pm$ la variation de
+$z^{(q_i - C)^+}$ quand $q_i$ augmente ou diminue d'une unité. Trois cas :
+\begin{itemize}
+  \item si $q_i < C$, $\Delta_i^+ = \Delta_i^- = 0$ ;
+  \item si $q_i = C$, $\Delta_i^+ = z - 1$ et $\Delta_i^- = 0$ : la
+    contribution de la file est au plus $f_i(q)(z-1)$ ;
+  \item si $q_i > C$, avec $a = q_i - C$, $\Delta_i^+ = z^a(z-1)$ et
+    $\Delta_i^- = -z^a (z-1)/z$, d'où la contribution
+    \[
+      z^a (z-1)\Bigl(f_i - \frac{g_i}{z}\Bigr)
+      = z^a\, \frac{z-1}{z}\bigl(f_i - g_i + (z-1) f_i\bigr)
+      \leq z^a\, \frac{z-1}{z}\bigl(-\delta + (z-1)H\bigr),
+    \]
+    par les hypothèses (i) et (ii).
+\end{itemize}
+Choisissons $z$ tel que $(z - 1) H \leq \delta/2$ et posons
+$\varepsilon = \frac{(z-1)\delta}{2z}$. Chaque file au-delà de $C$ contribue
+au plus $-\varepsilon\, z^{q_i - C}$, et les autres au plus $(z-1)H$ au
+total. Comme chaque file avec $q_i \leq C$ contribue $1$ à $V$,
+$\sum_{i : q_i > C} z^{q_i - C} \geq V(q) - 2K$, et donc
+\[
+  \mathcal{L}V(q) \leq (z-1)H + 2K\varepsilon - \varepsilon\, V(q),
+\]
+qui est la condition cherchée. \qed
+
+L'hypothèse (i) traduit que les grosses files ont tendance à diminuer,
+l'hypothèse (ii) que le flux d'ordres reste fini. Dans le modèle
+de~\cite{noble2026}, les intensités dépendent de $(\Imb, n)$ et non des
+tailles individuelles ; l'ergodicité de ce type de modèles est établie dans le
+cadre général de Huang et Rosenbaum~\cite{huang2017}, qui montrent de plus que
+le mi-prix renormalisé converge vers un mouvement brownien.
+
 \section{Estimation par maximum de vraisemblance}
 \label{ann-mv}
 
 \paragraph{Les estimateurs~\eqref{eq-mv}.}
 Le $k$-ième événement survient après un temps $\Delta t_k$ passé dans l'état
 $\Phi_k$ ; la densité de $(\Delta t_k, e_k)$ sachant $\Phi_k$ est
-$\lambda_{e_k}(\Phi_k)\, e^{-\Lambda(\Phi_k)\Delta t_k}$. Avec $N(\Phi, e)$
-le nombre d'événements $e$ observés dans l'état $\Phi$, $N(\Phi)$ leur somme
-et $T(\Phi)$ le temps total passé dans $\Phi$, la log-vraisemblance
+$\lambda_{e_k}(\Phi_k)\, e^{-\Lambda(\Phi_k)\Delta t_k}$. Avec $N(\Phi, e)$ le
+nombre d'événements $e$ observés dans l'état $\Phi$, $N(\Phi)$ leur somme et
+$T(\Phi)$ le temps total passé dans $\Phi$, la log-vraisemblance
 \[
   \ell = \sum_\Phi \Bigl[\sum_e N(\Phi, e) \log \lambda_e(\Phi) - \Lambda(\Phi)\, T(\Phi)\Bigr]
 \]
 est séparable et strictement concave en chaque $\lambda_e(\Phi)$ ;
-l'annulation de la dérivée donne $\hat\lambda_e(\Phi) = N(\Phi, e)/T(\Phi)$,
-donc $\hat\Lambda(\Phi) = N(\Phi)/T(\Phi)$ et
-$\hat p_e(\Phi) = N(\Phi, e)/N(\Phi)$.
+l'annulation de la dérivée, $N(\Phi, e)/\lambda_e(\Phi) - T(\Phi) = 0$,
+donne $\hat\lambda_e(\Phi) = N(\Phi, e)/T(\Phi)$, donc
+$\hat\Lambda(\Phi) = N(\Phi)/T(\Phi)$, l'inverse du temps d'attente moyen, et
+$\hat p_e(\Phi) = N(\Phi, e)/N(\Phi)$, la fréquence empirique.
 
 \paragraph{Biais des fréquences brutes pour le simulateur.}
 \begin{proposition}
 \label{prop-biais}
-Fixons un état $\Phi$ à un tick de spread, et soit $\mathcal I_t$
-l'ensemble des événements impossibles dans le carnet à l'instant $t$ (les
-annulations en $q_{\pm2}$ quand ces files sont vides). Si $\pi_{\mathcal J}$
-désigne la proportion asymptotique des événements tirés dans l'état $\Phi$
-alors que $\mathcal I_t = \mathcal J$, la fréquence brute de $e$ dans le
-simulateur converge vers
+Fixons un état $\Phi$ à un tick de spread, et soit $\mathcal I_t$ l'ensemble
+des événements impossibles dans le carnet à l'instant $t$ (les annulations en
+$q_{\pm2}$ quand ces files sont vides). Si $\pi_{\mathcal J}$ désigne la
+proportion asymptotique des événements tirés dans l'état $\Phi$ alors que
+$\mathcal I_t = \mathcal J$, la fréquence brute de $e$ dans le simulateur
+converge vers
 \[
   \bar p_e = \sum_{\mathcal J \not\ni e} \pi_{\mathcal J}\,
   \frac{p_e}{1 - \sum_{c \in \mathcal J} p_c}.
@@ -1139,19 +1739,111 @@ converge vers $p_e$.
 \end{proposition}
 \begin{proof}
 Par la \cref{prop-tirage}, sachant le passé et $\mathcal I_t = \mathcal J$,
-l'événement tiré suit $p_e / (1 - \sum_{c \in \mathcal J} p_c)$ sur
+l'événement tiré suit la loi $p_e / (1 - \sum_{c \in \mathcal J} p_c)$ sur
 $e \notin \mathcal J$. La loi des grands nombres pour les martingales,
 appliquée aux indicatrices centrées de ces tirages sur chaque sous-suite
-$\{k : \Phi_k = \Phi, \mathcal I_{t_k} = \mathcal J\}$, donne la convergence
-de chaque fréquence conditionnelle, et la fréquence brute en est la moyenne
-pondérée par les $\pi_{\mathcal J}$. Le cas $\mathcal J = \varnothing$ donne
-la dernière affirmation.
+$\{k : \Phi_k = \Phi,\ \mathcal I_{t_k} = \mathcal J\}$, donne la convergence
+de chaque fréquence conditionnelle ; la fréquence brute en est la moyenne
+pondérée par les $\pi_{\mathcal J}$. Le cas $\mathcal J = \varnothing$ donne la
+dernière affirmation.
 \end{proof}
-Sur les tables jouets du carnet \code{05}, la file acheteuse de second
-niveau est vide \SI{5,5}{\percent} du temps ; pour une probabilité
-d'annulation de \num{0,130} en entrée, l'estimateur brut donne environ
-\num{0,123}, soit un facteur proche de $1 - \num{0,055}$ comme le prédit la
-proposition, et l'estimateur restreint \num{0,130}.
+Sur les tables jouets du carnet \code{05}, la file acheteuse de second niveau
+est vide \SI{5,5}{\percent} du temps ; pour une probabilité d'annulation de
+\num{0,130} en entrée, l'estimateur brut donne environ \num{0,123}, soit un
+facteur proche de $1 - \num{0,055}$ comme le prédit la proposition, et
+l'estimateur restreint \num{0,130}.
+
+\section{Coût d'un aller-retour}
+\label{ann-allerretour}
+
+On reprend le cadre de la \cref{sec-malpose} : quantités $x_1, \dots, x_N$
+aux dates $t_1 < \dots < t_N$, avec $\sum_i x_i = 0$, positions
+$Y_k = \sum_{i \leq k} x_i$ (donc $Y_0 = Y_N = 0$), prix
+$P_t = P^0_t + \sum_{t_j < t} K(t - t_j)\, x_j$, et $i$-ième transaction payée
+$P_{t_i} + \tfrac12 K(0)\, x_i + h\sgn(x_i)$.
+
+\paragraph{Démonstration du \cref{lem-decomposition}.}
+Le \PnL{} est l'opposé de la somme payée :
+\[
+  \text{\PnL} = -\sum_i x_i P^0_{t_i} - \sum_{j < i} K(t_i - t_j)\, x_i x_j
+  - \tfrac12 K(0)\sum_i x_i^2 - h\sum_i |x_i| .
+\]
+Les deuxième et troisième termes forment $-\tfrac12 x^\top M x$, puisque $M$
+est symétrique de diagonale $K(0)$. Pour le premier, une sommation par parties
+avec $x_i = Y_i - Y_{i-1}$ et $Y_0 = Y_N = 0$ donne
+$-\sum_i x_i P^0_{t_i} = \sum_{k=1}^{N-1} Y_k \bigl(P^0_{t_{k+1}} - P^0_{t_k}\bigr)$.
+\qed
+
+\paragraph{Impact permanent.}
+Si $K \equiv k$, alors $M = k\, \mathbf 1 \mathbf 1^\top$ et
+$x^\top M x = k \bigl(\sum_i x_i\bigr)^2 = 0$ pour tout aller-retour : le
+\PnL{} espéré de la famille $\mu x$ vaut $\mu A$, non borné si $A > 0$, et son
+supremum sur tout domaine borné est atteint au bord.
+
+\paragraph{Impact transitoire.}
+\begin{lemme}
+\label{lem-ou}
+Pour $\rho > 0$ et des dates $t_1 < \dots < t_N$, la matrice
+$E_{ij} = e^{-\rho|t_i - t_j|}$ est définie positive.
+\end{lemme}
+\begin{proof}
+Soit $(\xi_k)$ des variables gaussiennes centrées réduites indépendantes ; on
+pose $U_1 = \xi_1$ et $U_{k+1} = a_k U_k + \sqrt{1 - a_k^2}\, \xi_{k+1}$ avec
+$a_k = e^{-\rho(t_{k+1} - t_k)} \in (0, 1)$. C'est un processus
+d'Ornstein--Uhlenbeck stationnaire observé aux dates $t_k$ :
+$\operatorname{Cov}(U_i, U_j) = \prod_{k=i}^{j-1} a_k = e^{-\rho(t_j - t_i)}$
+pour $i < j$, donc $x^\top E x = \operatorname{Var}\bigl(\sum_i x_i U_i\bigr)$.
+Or $\sum_i x_i U_i = \sum_k \gamma_k \xi_k$, où l'application
+$x \mapsto \gamma$ est triangulaire de diagonale
+$(1, \sqrt{1 - a_1^2}, \dots, \sqrt{1 - a_{N-1}^2})$, sans terme nul, donc
+inversible. Ainsi $x^\top E x = \|\gamma\|^2 > 0$ pour $x \neq 0$.
+\end{proof}
+
+\paragraph{Démonstration de la \cref{prop-definie}.}
+Avec $K(t) = k_\infty + \sum_l a_l e^{-\rho_l t}$, on a
+$M = k_\infty \mathbf 1 \mathbf 1^\top + \sum_l a_l E^{(l)}$, où $E^{(l)}$ est
+la matrice du \cref{lem-ou} pour $\rho_l$. Pour un aller-retour,
+$\mathbf 1^\top x = 0$, donc
+$x^\top M x = \sum_l a_l\, x^\top E^{(l)} x > 0$ dès que $x \neq 0$, les
+$a_l$ étant positifs et non tous nuls. Ainsi
+$B = \tfrac12 \E[x^\top M x] > 0$ pour toute stratégie qui trade avec une
+probabilité positive, et $\mu \mapsto \mu A - \mu^2 B$ est un trinôme
+strictement concave, maximal en $\mu^\ast = A/(2B)$. \qed
+
+\paragraph{Une réponse non monotone permet la manipulation.}
+La positivité des $a_l$ est essentielle. Prenons par exemple
+$K(t) = 1 + e^{-t} - 2e^{-2t}$, qui vaut $0$ en $t = 0$, croît jusqu'à
+$9/8$ puis redescend vers $1$ : l'impact continue de croître après la
+transaction. Pour l'aller-retour $x = (1, -1)$ aux dates $0$ et $s$,
+\[
+  x^\top M x = 2\bigl(K(0) - K(s)\bigr) = -2\bigl(e^{-s} - 2e^{-2s}\bigr) < 0
+  \quad \text{pour } s > \ln 2 .
+\]
+Sans information, son \PnL{} espéré vaut $-\tfrac12 x^\top M x - 2h$, positif
+si le spread est assez petit, et proportionnel à $\mu^2$ pour l'aller-retour
+$\mu x$ : un agent l'amplifierait sans limite. C'est la manipulation de prix
+de~\cite{huberman2004, gatheral2010}.
+
+\paragraph{Lien avec le modèle de~\cite{noble2026}.}
+Dans ce modèle, une transaction qui consomme une file déplace le prix de façon
+à peu près permanente (réponse $k > 0$), et la mémoire ajoute une force de
+rappel : à l'ordre un en $m\phi$, le biais~\eqref{eq-biais} augmente la
+probabilité des transactions de sens opposé d'une quantité proportionnelle à
+$m\phi_t$, ce qui donne $\E[\dd P_t] \approx -c\, \phi_t\, \dd t$ pour un
+$c > 0$. Une transaction unitaire en $0$ ajoute $G(t)$ à $\phi_t$ et produit
+donc la réponse $K(t) = k - c\int_0^t G(u)\, \dd u$. Avec
+$G = \sum_l w_l e^{-\rho_l t}$ et $w_l \geq 0$,
+\[
+  K(t) = \underbrace{k - c\sum_l \frac{w_l}{\rho_l}}_{k_\infty}
+  + \sum_l \underbrace{c\,\frac{w_l}{\rho_l}}_{a_l \,\geq\, 0}\, e^{-\rho_l t},
+\]
+qui est exactement la forme~\eqref{eq-noyau-K}. Les poids sont positifs parce
+que $G(t) = (1 + t/\tau)^{-\beta}$ est un mélange d'exponentielles décroissantes
+(c'est une fonction complètement monotone), et c'est ce que respecte
+l'approximation par moindres carrés positifs. Le calcul linéarise la mémoire
+($\sqrt{V}$ remplacé par une fonction linéaire du volume) et le biais : il
+explique le mécanisme, et la \cref{fig-ablation} le confirme dans le modèle
+complet.
 
 \section{Vraisemblance de l'impact}
 \label{ann-vraisemblance}
@@ -1160,125 +1852,36 @@ Avec le biais $b_n = m\,\phi_{t_n}$, la probabilité du $n$-ième événement
 devient $p_{e_n}^0 f_{e_n}(b_n) / Z_n(b_n)$, où $f_e(b) = e^{b}$ si $e$ est
 une vente et $b > 0$, $f_e(b) = e^{-b}$ si $e$ est un achat et $b < 0$,
 $f_e = 1$ sinon, et
-$Z_n(b) = 1 + P^{\text{vente}}_n (e^{[b]^+} - 1) + P^{\text{achat}}_n (e^{[-b]^+} - 1)$.
-Les $p^0$ ne dépendant pas de $(\tau, \beta, m)$, on maximise la
-log-vraisemblance réduite
-$L^\ast(\tau, \beta, m) = \sum_n \log f_{e_n}(b_n) - \log Z_n(b_n)$.
+$Z_n(b) = 1 + P^{\text{vente}}_n (e^{[b]^+} - 1) + P^{\text{achat}}_n (e^{[-b]^+} - 1)$,
+$P^{\text{vente}}_n$ et $P^{\text{achat}}_n$ étant les probabilités de base
+des deux transactions. Les $p^0$ ne dépendant pas de $(\tau, \beta, m)$, on
+maximise la log-vraisemblance réduite
+$L^\ast(\tau, \beta, m) = \sum_n \bigl[\log f_{e_n}(b_n) - \log Z_n(b_n)\bigr]$.
 
 \begin{proposition}
-À $(\tau, \beta)$ fixés, $m \mapsto L^\ast(\tau, \beta, m)$ est concave ; elle
-est strictement croissante en $0$ si les transactions du côté favorisé sont
-plus fréquentes que sous la loi de base.
+À $(\tau, \beta)$ fixés, $m \mapsto L^\ast(\tau, \beta, m)$ est concave ; sa
+dérivée en $0$ est positive si les transactions du côté favorisé par la
+mémoire sont plus fréquentes que sous la loi de base.
 \end{proposition}
 \begin{proof}
-Posons $c_n = |\phi_{t_n}|$, $p_n$ la probabilité de base de la transaction
-du côté favorisé et $h_n = 1$ si $e_n$ est cette transaction. Alors
-$L^\ast = \sum_n m c_n h_n - \log(1 - p_n + p_n e^{m c_n})$. Le premier terme
-est linéaire en $m$ ; pour le second,
+Posons $c_n = |\phi_{t_n}| \geq 0$, $p_n$ la probabilité de base de la
+transaction du côté favorisé ($P^{\text{vente}}_n$ si $\phi_{t_n} > 0$,
+$P^{\text{achat}}_n$ sinon) et $h_n = 1$ si $e_n$ est cette transaction,
+$0$ sinon. Alors $\log f_{e_n}(b_n) = m c_n h_n$ et
+$Z_n = 1 - p_n + p_n e^{m c_n}$, d'où
+$L^\ast = \sum_n \bigl[m c_n h_n - \log(1 - p_n + p_n e^{m c_n})\bigr]$. Le
+premier terme est linéaire en $m$ ; pour le second,
 \[
   \frac{\dd^2}{\dd m^2} \log\bigl(1 - p + p\,e^{mc}\bigr) = c^2\, r (1 - r) \geq 0,
   \qquad r = \frac{p\,e^{mc}}{1 - p + p\,e^{mc}} \in [0, 1],
 \]
-donc $L^\ast$ est concave, et $\partial_m L^\ast(0) = \sum_n c_n (h_n - p_n)$.
+donc $L^\ast$ est concave. Enfin
+$\partial_m L^\ast(0) = \sum_n c_n (h_n - p_n)$.
 \end{proof}
-Les douze sommes partielles de $\phi$ ne dépendent pas de $(\tau, \beta)$,
-puisque les demi-vies sont fixées : on les calcule une fois, et chaque
-$(\tau, \beta)$ ne change que les poids $w_l$. Le maximum en $m$ s'obtient
-par des pas de Newton, ce que justifie la concavité ; la surface en
+En pratique, les douze composantes de $\phi$ ne dépendent pas de
+$(\tau, \beta)$, puisque les demi-vies sont fixées : on les calcule une fois,
+et chaque $(\tau, \beta)$ ne change que les poids $w_l$. Le maximum en $m$
+s'obtient par des pas de Newton, ce que justifie la concavité ; la surface en
 $(\tau, \beta)$ est explorée sur une grille puis par Nelder--Mead.
-
-\section{Coût d'un aller-retour et existence d'un optimum}
-\label{ann-allerretour}
-
-\paragraph{Cadre.}
-La stratégie échange les quantités signées $x_1, \dots, x_N$ aux dates
-$t_1 < \dots < t_N$ et finit sans position : $\sum_i x_i = 0$. On note
-$Q_k = \sum_{i \leq k} x_i$ sa position. Le prix suit un modèle de
-propagateur~\cite{gatheral2010}
-$S_t = S^0_t + \sum_{t_j < t} K(t - t_j)\, x_j$, et la $i$-ième transaction
-est payée $S_{t_i} + \tfrac12 K(0)\, x_i + \tfrac{s}{2}\operatorname{sgn}(x_i)$ :
-la moitié de son propre impact immédiat et le demi-spread $s/2$.
-
-\begin{lemme}
-\label{lem-decomposition}
-Le \PnL{} de l'aller-retour vaut
-\[
-  \text{\PnL} = \sum_{k=1}^{N-1} Q_k \bigl(S^0_{t_{k+1}} - S^0_{t_k}\bigr)
-  - \frac12\, x^\top M x - \frac{s}{2}\sum_i |x_i|,
-  \qquad M_{ij} = K(|t_i - t_j|).
-\]
-\end{lemme}
-\begin{proof}
-Le \PnL{} est l'opposé de la somme payée,
-$-\sum_i x_i S^0_{t_i} - \sum_{j < i} K(t_i - t_j)\, x_i x_j
-- \tfrac12 K(0)\sum_i x_i^2 - \tfrac{s}{2}\sum_i |x_i|$. Les deuxième et
-troisième termes forment $-\tfrac12 x^\top M x$ ; pour le premier, une
-transformation d'Abel avec $Q_N = 0$ donne
-$-\sum_i x_i S^0_{t_i} = \sum_{k=1}^{N-1} Q_k (S^0_{t_{k+1}} - S^0_{t_k})$.
-\end{proof}
-
-\paragraph{Impact permanent.}
-Si $K \equiv k$, $x^\top M x = k (\sum_i x_i)^2 = 0$. Multiplions toutes les
-quantités par $\mu > 0$ aux mêmes dates (ce que font, en première
-approximation, $\Ibar$ et $\qmax$) : le \PnL{} espéré vaut $\mu A'$, avec
-$A' = \E[\sum_k Q_k \Delta S^0_k] - \tfrac{s}{2}\E\sum_i|x_i|$ pour
-$\mu = 1$. Si $A' > 0$, il n'est pas borné et son supremum sur tout domaine
-borné est atteint au bord : il n'y a pas de solution intérieure.
-
-\paragraph{Impact transitoire.}
-\begin{lemme}
-\label{lem-ou}
-Pour $\rho > 0$ et $t_1 < \dots < t_N$, la matrice
-$E_{ij} = e^{-\rho|t_i - t_j|}$ est définie positive.
-\end{lemme}
-\begin{proof}
-Soit $(\xi_k)$ des gaussiennes centrées réduites indépendantes et
-\[
-  U_1 = \xi_1, \qquad U_{k+1} = a_k U_k + \sqrt{1 - a_k^2}\, \xi_{k+1},
-  \qquad a_k = e^{-\rho(t_{k+1} - t_k)} \in (0, 1) :
-\]
-c'est le processus
-d'Ornstein--Uhlenbeck stationnaire aux dates $t_k$, et
-$\operatorname{Cov}(U_i, U_j) = e^{-\rho|t_j - t_i|}$. Donc
-$x^\top E x = \operatorname{Var}(\sum_i x_i U_i)$. Or
-$\sum_i x_i U_i = \sum_k \gamma_k \xi_k$, où $x \mapsto \gamma$ est
-triangulaire de diagonale $(1, \sqrt{1 - a_1^2}, \dots)$ sans terme nul,
-donc inversible : $x^\top E x = \|\gamma\|^2 > 0$ pour $x \neq 0$.
-\end{proof}
-
-\begin{proposition}
-\label{prop-definie}
-Si $K(t) = \kappa + \sum_l a_l e^{-\rho_l t}$ avec $\kappa \geq 0$,
-$a_l \geq 0$ et au moins un $a_l > 0$, alors $M$ est définie positive, et le
-\PnL{} espéré de la famille $\mu x$, $\mu A' - \mu^2 B$ avec
-$B = \tfrac12 \E[x^\top M x] > 0$, atteint son maximum en
-$\mu^\ast = A'/(2B)$ si $A' > 0$.
-\end{proposition}
-\begin{proof}
-$M = \kappa\, \mathbf 1 \mathbf 1^\top + \sum_l a_l E^{(l)}$ est somme d'une
-matrice semi-définie positive et de matrices définies positives
-(\cref{lem-ou}) à coefficients positifs dont l'un au moins est non nul. Le
-reste découle du \cref{lem-decomposition}.
-\end{proof}
-
-\paragraph{Lien avec le modèle.}
-Dans le modèle de~\cite{noble2026}, une transaction qui consomme une file
-déplace le prix de façon à peu près permanente (réponse $k > 0$), et la
-mémoire ajoute une force de rappel : à l'ordre un en $m\phi$, le biais
-augmente la probabilité des transactions de sens opposé, ce qui donne
-$\E[\dd S_t] \approx -c\,\phi_t\,\dd t$ pour un $c > 0$. Une transaction
-unitaire en $0$ produit alors la réponse $K(t) = k - c\int_0^t G(u)\,\dd u$.
-Avec $G = \sum_l w_l e^{-\rho_l t}$ et $w_l \geq 0$ (\cref{tab-noyau}),
-\[
-  K(t) = \underbrace{k - c\sum_l \frac{w_l}{\rho_l}}_{\kappa\, =\, K(\infty)}
-  + \sum_l \underbrace{c\,\frac{w_l}{\rho_l}}_{a_l \,\geq\, 0}\, e^{-\rho_l t},
-\]
-qui est exactement la forme de la \cref{prop-definie}. La condition
-$\kappa \geq 0$ signifie que le prix revient partiellement sans repasser sous
-son point de départ ; elle est vérifiée par la calibration de la
-\cref{sec-resultats}, mais pas par un $m$ trop grand. Un noyau défini positif
-interdit tout aller-retour rentable par le seul impact de ses propres
-transactions~\cite{gatheral2010}, mais il ne dit rien des ordres limites,
-que la mémoire actuelle ignore.
 
 \end{document}
