@@ -231,7 +231,7 @@ l'état du carnet.
 \end{tikzpicture}
 \caption{Un carnet d'ordres. Chaque barre est la file des ordres en attente
 à un prix (hauteur : quantité). Les acheteurs attendent sous le mi-prix, les
-vendeurs au-dessus. Si l'achat au marché avait porté sur plus de 5 unités, il
+vendeurs au-dessus. Si l'achat au marché avait porté sur 5 unités ou plus, il
 aurait vidé la meilleure file vendeuse et le meilleur prix vendeur serait
 passé à 30,02 : c'est ainsi que le prix bouge.}
 \label{fig-lob}
@@ -267,8 +267,8 @@ Stanzl~\cite{huberman2004} appellent ce phénomène \emph{manipulation de
 prix} et montrent qu'un modèle d'impact raisonnable doit l'exclure ;
 Gatheral~\cite{gatheral2010} en tire des contraintes sur la forme de
 l'impact. Pour nous, la conséquence est directe : un agent d'apprentissage
-trouvera tout aller-retour rentable que le simulateur autorise. Le
-simulateur doit donc les exclure, et l'apprentissage devra être contraint
+trouvera tout aller-retour rentable que le simulateur autorise : il ne doit
+donc y en avoir aucun, et l'apprentissage devra être contraint
 pour exclure le spoofing.
 
 \subsection{Démarche et contributions}
@@ -362,7 +362,7 @@ meilleure file : on se précipite sur la liquidité quand elle se raréfie.
     de référence bouge. Lorsqu'une meilleure file est vidée, $p_{\mathrm{ref}}$
     se déplace d'un tick avec probabilité $\theta^{\mathrm{prix}}$ et les
     files sont réindexées. Avec probabilité $\theta^{\mathrm{reinit}}$, tout
-    le carnet est en outre retiré selon sa loi stationnaire autour du nouveau
+    le carnet est en outre tiré à nouveau selon sa loi stationnaire autour du nouveau
     prix, pour représenter l'arrivée d'information extérieure. Sans ce second
     mécanisme, la volatilité produite par la seule dynamique des files est
     très inférieure à la volatilité observée : \SI{5}{bp} contre \SI{14}{bp}
@@ -540,9 +540,9 @@ en $\mu^\ast = A/(2B)$, avec la valeur $A^2/(4B)$.
 
 La démonstration (\cref{ann-allerretour}) tient en une remarque : pour un
 aller-retour, la part permanente disparaît, puisque $\sum_i x_i = 0$, et
-chaque terme exponentiel donne une forme quadratique définie positive. Une
-grosse position met plus longtemps à se défaire et paie en retour son propre
-impact, d'où un coût quadratique qui finit par l'emporter sur un gain
+chaque terme exponentiel donne une forme quadratique définie positive. Multiplier
+les quantités par $\mu$ multiplie aussi par $\mu$ l'impact subi par chaque
+unité échangée, d'où un coût en $\mu^2$ qui finit par l'emporter sur un gain
 linéaire. Trois conséquences guident la suite.
 \begin{enumerate}[label=\arabic*.]
   \item \emph{Les transactions de l'agent doivent alimenter la mémoire.} Si
@@ -567,7 +567,7 @@ linéaire. Trois conséquences guident la suite.
     (\cref{sec-conclusion}).
 \end{enumerate}
 L'argument linéarise le modèle ; sa conclusion n'utilise pourtant qu'une
-chose, qu'un aller-retour coûte plus que linéairement en sa taille. La
+chose, qu'un aller-retour coûte plus que proportionnellement à sa taille. La
 \cref{sec-strategie} la vérifie dans le modèle complet.
 
 \subsection{Les autres limites du modèle original}
@@ -757,8 +757,8 @@ courses de latence.
 L'horloge exponentielle est remplacée en factorisant
 $p(\Delta t, e \mid \Phi) = p(e \mid \Phi)\, p(\Delta t \mid \Phi, e)$, où
 $\log_{10} \Delta t$ suit, pour chaque couple $(\Phi, e)$, un mélange de
-cinq gaussiennes estimé par l'algorithme EM, le nombre de composantes étant
-choisi par le critère d'information bayésien (BIC). Le premier
+gaussiennes estimé par l'algorithme EM, dont le nombre de composantes, cinq,
+est choisi par le critère d'information bayésien (BIC). Le premier
 facteur est inchangé : changer d'horloge ne modifie pas la suite des
 événements, seulement leurs dates. Les dates comptent dès qu'un ordre est en
 concurrence : un ordre envoyé avec une latence $\delta$ est exécuté si le
@@ -918,6 +918,10 @@ d'implémentation comptent pour la suite.
     dans l'état au moment de la décision. S'il gagne, cet événement a quand
     même lieu à sa date, sur le carnet laissé par l'exécution, et il est
     abandonné s'il n'y est plus possible (choix de~\cite{souilmi_code}).
+    S'il perd la course, l'ordre est abandonné ; le moteur permet aussi de l'exécuter juste
+    après l'événement avec une probabilité $p_{\mathrm{fill}}(\Delta t)$,
+    comme le propose~\cite{noble2026}, mais nos études n'utilisent pas
+    cette option.
     Comme la stratégie n'est interrogée qu'une fois par événement, au moins
     un événement du marché sépare deux de ses ordres.
   \item L'argument \code{self_impact} décide si les exécutions de l'agent
@@ -936,6 +940,7 @@ $\Delta t \leftarrow$ horloge$(\Phi, e)$ ; \quad $v \sim p(\cdot \mid \Phi, e)$\
 \If{$o$ existe}{
   \eIf{$\Delta t \geq \delta$}{
     exécuter $o$ à la date $t + \delta$ contre la meilleure file opposée\;
+    $t \leftarrow t + \delta$\;
     \lIf{\code{self_impact}}{$\phi \leftarrow \phi + \varepsilon_o\sqrt{v_o}$}
     $\Delta t \leftarrow \Delta t - \delta$\;
   }{
@@ -1002,7 +1007,8 @@ le simulateur, pour deux raisons.
     impossibles : quand la file de second niveau $q_2$ est vide, l'annulation
     en $q_2$ ne peut pas être tirée. Sa fréquence empirique
     \emph{sous-estime} donc la probabilité que le simulateur doit utiliser,
-    d'un facteur égal à la proportion du temps où la file est non vide
+    d'un facteur égal à la proportion des tirages faits alors que la file
+    est non vide
     (\cref{prop-biais}, \cref{ann-mv}). Nous comptons les fréquences sur les
     seuls instants où tous les événements étaient possibles, ce qui est sans
     biais.
@@ -1016,7 +1022,7 @@ le simulateur, pour deux raisons.
 Ces corrections se réduisent aux formules de l'article quand aucun événement
 n'est impossible ni tronqué. Elles ne sont pas un détail : estimé avec les
 formules brutes, le modèle annule trop peu en second niveau, accumule des
-files trop grosses et bouge un quart de moins que les données dont il est
+files trop grosses et bouge près de \SI{30}{\percent} de moins que les données dont il est
 issu (\cref{tab-stats}).
 
 \subsection{Validation de l'implémentation}
@@ -1086,7 +1092,7 @@ réalisée médians (\cref{fig-validation,tab-stats}). Comme dans l'article,
 deux propriétés lui échappent : la dispersion du volume et de la volatilité
 d'un jour à l'autre, qui vient des variations d'activité absentes du modèle,
 et les queues épaisses des rendements, puisque le mi-prix d'un tel modèle
-est asymptotiquement brownien~\cite{huang2017}. \SI{95,3}{\percent} des
+est asymptotiquement brownien~\cite{huang2017}. Au total, \SI{95,3}{\percent} des
 transactions ont lieu à un tick de spread, ce qui justifie de ne garder que
 les créations quand $n \geq 2$. Les mêmes écarts s'observent sur trois autres
 marchés synthétiques d'activité et de tailles de files différentes.
@@ -1133,7 +1139,9 @@ Nous simulons, dans le modèle estimé, \num{2000} métaordres d'achat de 89
 unités (\SI{10}{\percent} du volume horaire moyen) exécutés en 10 minutes par
 ordres de 2 unités, puis observés 50 minutes de plus. Le prix monte de
 \num{2,41} ticks pendant l'exécution et y reste : une heure après le début, il
-conserve $\num{0,90 +- 0,17}$ fois ce pic (\cref{fig-defauts}a). La réponse
+conserve $\num{0,90 +- 0,17}$ fois ce pic (\cref{fig-defauts}a ; ici et
+dans toute la suite, $\pm$ donne la demi-largeur de l'intervalle de
+confiance à \SI{95}{\percent}). La réponse
 est bien permanente, comme l'annonçait la \cref{sec-sansmemoire}. L'impact
 croît en outre à peu près linéairement avec le volume exécuté (exposant
 \num{1,10}, \cref{fig-impact}b), au lieu de la croissance concave observée
@@ -1199,8 +1207,8 @@ référence.}
 \label{sec-impact}
 
 \paragraph{Choix de $m$.}
-Nous avons suivi la démarche de l'article : on cherche le $m$ pour lequel le
-niveau moyen du prix sur l'heure qui suit l'exécution, rapporté au pic, égale
+Nous suivons la démarche de l'article : chercher le $m$ pour lequel le
+niveau moyen du prix sur les 50 minutes qui suivent l'exécution, rapporté au pic, égale
 celui du profil cible, soit $0{,}33$. Le carnet \code{09} mesure ce rapport
 sur 400 trajectoires pour $m = 0{,}03$, $0{,}05$, $0{,}07$ et $0{,}09$
 (l'article en utilise jusqu'à \num{500000}) et l'ajuste par une fonction lisse
@@ -1256,7 +1264,7 @@ marché de référence, elle donne $\hat\tau = \SI{196}{\second}$,
 $\hat\beta = 1{,}76$ et $\hat m = 0{,}025$, pour des valeurs vraies
 $\SI{120}{\second}$, $1{,}3$ et $0{,}03$ : $\tau$ et $\beta$ se compensent le
 long d'une crête de la vraisemblance, mais le noyau estimé reste proche du
-vrai sur le quart d'heure représenté (\cref{fig-noyaux-mv}), et $m$ est bien retrouvé.
+vrai sur le quart d'heure représenté (\cref{fig-noyaux-mv}), et $m$ est retrouvé à moins de \SI{20}{\percent} près.
 
 \begin{figure}[htbp]
 \centering
@@ -1359,7 +1367,7 @@ reproduit point par point les trois cas de la \cref{sec-malpose}.
     toutes les valeurs essayées, jusqu'à \num{+12265} par jour à
     $\Ibar = 120$. C'est $J(\mu) = \mu A$ : le problème est mal posé.
   \item \emph{Avec la mémoire des seules transactions du marché}, la pente
-    est divisée par deux, mais la croissance demeure : la mémoire réduit
+    est environ divisée par deux, mais la croissance demeure : la mémoire réduit
     l'avantage $A$ sans créer de coût $B$.
   \item \emph{Dès que les transactions de l'agent alimentent la mémoire}, le
     \PnL{} par unité de position décroît avec $\Ibar$ ; le \PnL{} total
@@ -1389,7 +1397,7 @@ font nettement mieux (\cref{tab-qmax}). Deux effets y contribuent. La
 mémoire charge $\sqrt{V}$ par transaction, si bien qu'une position construite
 en peu de grosses transactions laisse moins de trace : une transaction de 20
 unités ajoute $\sqrt{20} \approx 4{,}5$ à $\phi$, quatre de 5 en ajoutent
-$4\sqrt5 \approx 8{,}9$. Et moins d'ordres, c'est moins de courses perdues.
+$4\sqrt5 \approx 8{,}9$. Moins d'ordres signifie aussi moins de courses perdues.
 Au-delà d'environ 40 unités, le plafond ne joue presque plus, car un ordre est
 aussi limité par la meilleure file. Nous retenons $\qmax = 80$, c'est-à-dire
 \og prendre ce qu'offre la meilleure file\fg{}. Ce résultat repose sur le
@@ -1457,9 +1465,9 @@ configuration que choisirait un simulateur sans mémoire sont donc réévalués
 sur 160 jours jamais utilisés (\cref{tab-oos}). Le vainqueur du racing ne
 tient pas (\num{+1837} par jour au lieu de \num{+2809}), et les deux autres
 finalistes sont à égalité ($72 \pm 570$ d'écart). Nous retenons le moins
-risqué, $\theta = 0{,}6$ et $\Ibar = 90$ : même espérance que
+risqué des deux, $\theta = 0{,}6$ et $\Ibar = 90$ : même espérance que
 $(0{,}75 ; 120)$ avec une position plus petite, un écart-type journalier plus
-faible et deux fois moins de jours perdants. Comme ce choix a regardé ces
+faible et deux fois moins de jours perdants. Comme ce choix s'appuie sur ces
 jours, il est mesuré une dernière fois sur 160 autres jours, qui ne servent à
 rien d'autre : \num{+2463 +- 368} par jour, \SI{16}{\percent} de jours
 perdants, pire journée \num{-2996}.
@@ -1468,7 +1476,7 @@ La configuration que recommanderait un simulateur sans mémoire,
 $\theta = 0{,}45$ et $\Ibar = 240$, perd \num{14883 +- 1582} par jour dans le
 marché complet, et perd de l'argent \SI{92}{\percent} des jours. Les
 paramètres issus d'un simulateur sans mémoire ne sont pas seulement
-sous-optimaux : ils sont ruineux. C'est, en petit, ce qu'apprendrait un agent
+sous-optimaux : ils sont ruineux. C'est, à petite échelle, ce qu'apprendrait un agent
 entraîné dans un tel simulateur.
 
 \begin{table}[htbp]
@@ -1497,14 +1505,17 @@ Le multiplicateur $m$ est le paramètre le moins bien connu
 (\cref{sec-impact}). La position optimale décroît quand l'impact se renforce
 (\cref{fig-sensibilite}) : 90 unités pour $m = 0{,}090$, 120 pour $0{,}080$,
 180 pour $0{,}055$ et 240 ou plus pour $0{,}036$, la valeur de l'article.
+À $m = 0{,}080$, cette étude place l'optimum à 120 (\num{+2536 +- 1938})
+plutôt qu'à 90 (\num{+2025 +- 1061}), contrairement à la grille : sur 16
+jours, l'écart est bien inférieur au bruit, la crête étant presque plate.
 C'est la prédiction de la \cref{prop-definie} : $\mu^\ast = A/(2B)$ diminue
 quand le coût $B$ augmente. Les deux erreurs possibles n'ont pas le même
 coût : dimensionner pour un impact faible quand il est fort est ruineux
 ($\Ibar = 240$ perd environ \num{8200} par jour à $m = 0{,}080$), alors que
-l'inverse laisse seulement de l'argent sur la table ($\Ibar = 90$ gagne
+l'inverse ne fait que renoncer à une partie du gain ($\Ibar = 90$ gagne
 encore \num{+6454} par jour à $m = 0{,}036$, contre \num{+10186} à
-$\Ibar = 240$). Tant que $m$ est incertain, $\Ibar = 90$ est le choix
-prudent.
+$\Ibar = 240$). Tant que $m$ est incertain, $\Ibar = 90$, optimal pour
+l'impact le plus fort testé, est le choix prudent.
 
 \begin{figure}[htbp]
 \centering
@@ -1644,8 +1655,8 @@ Une file du modèle I est un processus de naissance et de mort sur $\N$ : elle
 passe de $n$ à $n+1$ au taux $\lambda^L(n)$ et de $n$ à $n-1$ au taux
 $\mu(n)$, avec $\mu(0) = 0$. Pour un tel processus, la seule façon de passer
 de $\{0, \dots, n\}$ à $\{n+1, n+2, \dots\}$ est le saut $n \to n+1$ ; à
-l'équilibre, le flux de probabilité à travers chaque coupure doit donc être
-nul : $\pi(n)\lambda^L(n) = \pi(n+1)\mu(n+1)$. Par récurrence,
+l'équilibre, le flux net de probabilité à travers chaque coupure doit donc
+être nul : $\pi(n)\lambda^L(n) = \pi(n+1)\mu(n+1)$. Par récurrence,
 \[
   \pi(n) = \pi(0) \prod_{j=0}^{n-1} \frac{\lambda^L(j)}{\mu(j+1)},
   \qquad
@@ -1733,7 +1744,8 @@ converge vers
 \]
 En particulier, quand seule l'annulation $c$ peut être impossible, sa
 fréquence converge vers $p_c (1 - \pi_{\{c\}})$ : elle est sous-estimée d'un
-facteur égal à la proportion du temps où la file est non vide. La fréquence
+facteur égal à la proportion des tirages faits alors que la file est non
+vide. La fréquence
 calculée sur les seuls événements tirés quand $\mathcal I_t = \varnothing$
 converge vers $p_e$.
 \end{proposition}
@@ -1748,7 +1760,7 @@ pondérée par les $\pi_{\mathcal J}$. Le cas $\mathcal J = \varnothing$ donne l
 dernière affirmation.
 \end{proof}
 Sur les tables jouets du carnet \code{05}, la file acheteuse de second niveau
-est vide \SI{5,5}{\percent} du temps ; pour une probabilité d'annulation de
+est vide lors de \SI{5,5}{\percent} des tirages ; pour une probabilité d'annulation de
 \num{0,130} en entrée, l'estimateur brut donne environ \num{0,123}, soit un
 facteur proche de $1 - \num{0,055}$ comme le prédit la proposition, et
 l'estimateur restreint \num{0,130}.
@@ -1810,18 +1822,19 @@ $B = \tfrac12 \E[x^\top M x] > 0$ pour toute stratégie qui trade avec une
 probabilité positive, et $\mu \mapsto \mu A - \mu^2 B$ est un trinôme
 strictement concave, maximal en $\mu^\ast = A/(2B)$. \qed
 
-\paragraph{Une réponse non monotone permet la manipulation.}
+\paragraph{Une réponse qui croît après la transaction permet la manipulation.}
 La positivité des $a_l$ est essentielle. Prenons par exemple
 $K(t) = 1 + e^{-t} - 2e^{-2t}$, qui vaut $0$ en $t = 0$, croît jusqu'à
 $9/8$ puis redescend vers $1$ : l'impact continue de croître après la
 transaction. Pour l'aller-retour $x = (1, -1)$ aux dates $0$ et $s$,
 \[
-  x^\top M x = 2\bigl(K(0) - K(s)\bigr) = -2\bigl(e^{-s} - 2e^{-2s}\bigr) < 0
-  \quad \text{pour } s > \ln 2 .
+  x^\top M x = 2\bigl(K(0) - K(s)\bigr) = -2\bigl(1 + e^{-s} - 2e^{-2s}\bigr) < 0
+  \quad \text{pour } s > 0 .
 \]
-Sans information, son \PnL{} espéré vaut $-\tfrac12 x^\top M x - 2h$, positif
-si le spread est assez petit, et proportionnel à $\mu^2$ pour l'aller-retour
-$\mu x$ : un agent l'amplifierait sans limite. C'est la manipulation de prix
+Sans information, l'aller-retour $\mu x$ rapporte en moyenne
+$-\tfrac12 \mu^2 x^\top M x - 2h\mu = \mu^2 K(s) - 2h\mu$, positif dès que
+$\mu > 2h/K(s)$ quel que soit le spread, et croissant comme $\mu^2$ : un
+agent l'amplifierait sans limite. C'est la manipulation de prix
 de~\cite{huberman2004, gatheral2010}.
 
 \paragraph{Lien avec le modèle de~\cite{noble2026}.}
