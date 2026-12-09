@@ -110,6 +110,9 @@ intérieur apparaît, que nous mesurons hors échantillon.
 \noindent\textbf{Mots-clés :} carnet d'ordres, modèle queue-reactive, impact
 de marché, manipulation, courses de latence, Monte-Carlo, apprentissage par
 renforcement.
+
+\smallskip
+\noindent\textbf{Code :} \url{https://github.com/git-aymen/EA_recherche_longue}
 \end{abstract}
 
 \tableofcontents
@@ -859,12 +862,13 @@ tailles unitaires & tailles tirées dans des lois empiriques (\cref{sec-etat}) \
 
 \subsection{Architecture}
 
-Le code est écrit en Python (NumPy, SciPy). Le moteur, \code{qr_engine.py},
+Le code est disponible sur \url{https://github.com/git-aymen/EA_recherche_longue} ;
+il est écrit en Python (NumPy, SciPy). Le moteur, \code{qr_engine.py},
 suit la structure de l'article (\cref{fig-architecture}) ; là où l'article ne
 tranche pas, il suit l'implémentation publique des auteurs~\cite{souilmi_code}.
-Le dossier \code{data/} contient les sources de données, aujourd'hui des
-tables jouets et le marché de référence synthétique, et accueillera un
-chargeur de données réelles ; \code{paper_repro.py} analyse une journée de
+Le dossier \code{data/} contient les sources de données : aujourd'hui des
+tables jouets et le marché de référence synthétique, demain des données
+réelles ; \code{paper_repro.py} analyse une journée de
 marché et \code{strategy_mc.py} évalue les stratégies. Chaque brique est
 développée et testée dans un carnet Jupyter numéroté (\code{01} à \code{08}) ;
 les carnets \code{09} et \code{10} contiennent les études des
