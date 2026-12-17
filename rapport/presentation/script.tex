@@ -27,6 +27,9 @@
 \newcommand{\oratB}{Anass}
 \newcommand{\oratC}{Aymen}
 
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Ibar}{\bar I}
+
 \linespread{1.08}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0.55em}
@@ -45,12 +48,10 @@
                     sharp corners, left=7pt, right=7pt, top=3pt, bottom=3pt, before skip=2pt, after skip=4pt]
     \sffamily\textbf{Slide #1 --- #2}\hfill{\small #3\quad\textcolor{gris}{fin à {\NoAutoSpacing #4}}}
   \end{tcolorbox}\nopagebreak}
-% Ce qu'on montre ou fait (didascalie)
+% Ce qu'on montre (didascalie), seulement quand il faut pointer
 \newcommand{\geste}[1]{{\sffamily\small\textcolor{xbleu}{[#1]}}}
-% La phrase à faire passer
-\newcommand{\cle}[1]{\par\nopagebreak{\sffamily\small\textcolor{xrouge}{\textbf{À faire passer :}}} \emph{#1}\par}
-% Si le temps manque
-\newcommand{\coupe}[1]{\par{\sffamily\footnotesize\textcolor{gris}{\textbf{Si le temps manque :} #1}}\par}
+% Ce qu'on coupe en cas de retard
+\newcommand{\coupe}[1]{\par{\sffamily\footnotesize\textcolor{gris}{\textbf{En retard :} #1}}\par}
 % Changement d'orateur
 \newcommand{\orateur}[3]{%
   \par\vspace{1.0em}
@@ -59,7 +60,7 @@
     \sffamily\large\textbf{#1}\hfill\normalsize #2 \quad·\quad #3
   \end{tcolorbox}}
 % Une question du jury et qui y répond
-\newcommand{\question}[2]{\par\vspace{0.35em}\textbf{\sffamily « #1 »}\hfill{\sffamily\footnotesize\textcolor{gris}{#2}}\par\nopagebreak\vspace{-0.3em}}
+\newcommand{\question}[2]{\par\vspace{0.45em}\textbf{\sffamily « #1 »}\hfill{\sffamily\footnotesize\textcolor{gris}{#2}}\par\nopagebreak\vspace{-0.3em}}
 
 \begin{document}
 
@@ -74,270 +75,235 @@
 
 \section*{\sffamily Organisation}
 
-Vingt minutes, en français. Treize slides de contenu, plus le titre et la slide « Merci » : quinze slides en tout. Les slides sont volontairement légères (une image, deux ou trois lignes, une phrase à retenir) : \textbf{c'est vous qui portez l'explication}. Le texte ci-dessous vise environ 17 minutes 30 : il reste plus de deux minutes de marge pour les hésitations et les changements d'orateur.
-
 \begin{center}
 \sffamily\small
 \renewcommand{\arraystretch}{1.25}
-\begin{tabular}{llccc}
+\begin{tabular}{llcccc}
 \toprule
-Orateur & Partie & Slides & Durée & Horloge à la fin \\
+Orateur & Partie & Slides & Mots & Durée & Horloge à la fin \\
 \midrule
-\oratA   & 1. Le problème & 1 à 6 & 6 min & \textbf{\NoAutoSpacing 6:00} \\
-\oratB   & 2. Le modèle et l'argument & 7 à 10 & 6 min & \textbf{\NoAutoSpacing 12:10} \\
-\oratC   & 3. Les résultats et la suite & 11 à 15 & 5 min 30 & \textbf{\NoAutoSpacing 17:40} \\
+\oratA   & 1. Le problème & 1 à 6 & 800 & 6 min 05 & \textbf{\NoAutoSpacing 6:05} \\
+\oratB   & 2. Le modèle et l'argument & 7 à 10 & 1\,000 & 7 min 35 & \textbf{\NoAutoSpacing 13:40} \\
+\oratC   & 3. Les résultats et la suite & 11 à 15 & 820 & 6 min 20 & \textbf{\NoAutoSpacing 20:00} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Le texte ne décrit pas les slides} : le jury les a sous les yeux. Il dit ce qu'elles ne disent pas : le mécanisme, les hypothèses, l'idée des preuves, l'origine des nombres. On ne pointe l'écran que là où c'est indiqué entre crochets.
+  \item \textbf{Les formules du texte se disent en mots} (« x transposé M x », « mu étoile égale A sur deux B »). Celles qui ne sont pas sur la slide doivent rester courtes à l'oral : une formule, puis tout de suite sa lecture.
+  \item \textbf{Durées} calculées à environ 135 mots par minute, un débit posé, changements de slide compris. Points de contrôle : \textbf{\NoAutoSpacing 6:05} et \textbf{\NoAutoSpacing 13:40}. En cas de retard, sauter les passages indiqués en gris.
+\end{itemize}
+
 \begin{tcolorbox}[enhanced, colback=xrouge!5, colframe=xrouge, boxrule=0.8pt, arc=2pt, left=8pt, right=8pt]
-\textbf{\sffamily Le fil rouge, en une phrase.} Un agent qui apprend dans un simulateur sans mémoire de l'impact apprend à prendre des positions aussi grosses que possible ; dans un marché qui se souvient, ces positions sont ruineuses. Il faut une mémoire de l'impact qui enregistre aussi les ordres de l'agent.
+\textbf{\sffamily Le fil rouge.} Le gain espéré d'un aller-retour de taille $\mu$ vaut $\mu A - \mu^2 B$, où $B$ est le coût de l'impact de l'agent sur lui-même. Sans mémoire de l'impact, $B = 0$ : le problème est mal posé, et l'agent apprend des positions ruineuses. Avec une mémoire qui enregistre les transactions de l'agent, $B > 0$ : il existe une taille optimale finie, et aucun aller-retour ne rapporte sans information. Les simulations confirment chacun de ces points.
 \end{tcolorbox}
-
-\subsection*{\sffamily Règles pour les trois orateurs}
-\begin{enumerate}[leftmargin=1.4em]
-  \item \textbf{Chaque slide a un titre qui est une phrase, et un encadré bleu « à retenir » en bas.} Si vous perdez le fil, dites la phrase de l'encadré et passez à la slide suivante. Personne ne le remarquera.
-  \item \textbf{Les figures : une phrase pour dire ce qu'on regarde, puis le message.} « En abscisse, la position autorisée ; en ordonnée, le gain par jour ; chaque couleur est un marché. » Ne lisez jamais une légende ni un titre d'axe.
-  \item \textbf{Un seul nombre à voix haute par slide}, au plus deux.
-  \item \textbf{Ne pas ajouter de détails} : tout ce qui n'est pas dans ce script est dans le rapport. Si le jury interrompt avec une question technique : « C'est détaillé dans le rapport ; nous y revenons volontiers aux questions. »
-  \item \textbf{Les points de contrôle : {\NoAutoSpacing 6:00} et {\NoAutoSpacing 12:10}.} Avec plus d'une minute de retard, appliquez les lignes grises « Si le temps manque ».
-  \item \textbf{Toujours les mêmes mots}, pour que le jury suive : la \emph{taille} (notée $\mu$, puis $\bar I$ dans les résultats), la \emph{mémoire}, l'\emph{aller-retour}, le problème \emph{mal posé} ou \emph{bien posé}.
-  \item \textbf{Parler au jury, pas à l'écran.} Pointer la courbe dont on parle, puis se retourner vers le jury pour la phrase qui suit.
-\end{enumerate}
-
-\subsection*{\sffamily Petit lexique commun}
-{\small
-\begin{tabular}{>{\bfseries}p{3.3cm}p{12.6cm}}
-spread & écart entre le meilleur prix de vente et le meilleur prix d'achat ; presque toujours un centime (un \emph{tick}). \\
-ordre limite & proposition d'acheter ou de vendre à un prix fixé ; attend dans la file de ce prix. \\
-ordre au marché & achat ou vente immédiat au meilleur prix en face ; il produit une \emph{transaction}. \\
-impact & la hausse (ou la baisse) de prix causée par ses propres achats (ou ventes). \\
-métaordre & un gros achat découpé en petits ordres étalés dans le temps. \\
-aller-retour & acheter puis revendre (ou l'inverse), pour finir sans position. \\
-spoofing & afficher de gros ordres qu'on ne veut pas voir exécutés, pour tromper, puis les annuler. Illégal. \\
-mémoire $\phi_t$ & somme des transactions passées (achats $+$, ventes $-$), oubliées progressivement (échelle : une minute environ) ; elle rend plus probables les transactions de sens opposé. \\
-taille $\mu$, $\bar I$ & la position maximale autorisée ; $\bar I$ est son nom dans la stratégie. \\
-mal posé & la meilleure taille est « la plus grande qu'on autorise » : pas de vrai optimum. \\
-ticks $\times$ unités & unité des gains : un centime multiplié par une unité (la taille médiane d'un ordre). \\
-\end{tabular}
-}
 
 \newpage
 % ===========================================================================
 \orateur{Partie 1 --- Le problème}{\oratA}{slides 1 à 6, 6 minutes}
 % ===========================================================================
 
-\diapo{1}{Titre}{20 s}{0:20}
-Bonjour. Je suis Mohamed Ryadi ; je présente ce travail avec Anass Ettahiri et Aymen El Ouadrhiri. Notre projet s'intitule : \emph{apprendre à trader sans manipuler le marché}. Je vais poser le problème, Anass présentera le modèle et l'argument mathématique, et Aymen les résultats.
+\diapo{1}{Titre}{25 s}{0:25}
+Bonjour. Je suis Mohamed Ryadi, et je présente ce travail avec Anass Ettahiri et Aymen El Ouadrhiri. Notre objectif : construire un simulateur de marché dans lequel un programme puisse apprendre à trader, sans apprendre à manipuler le prix. Je pose le problème, Anass présente le modèle et l'argument mathématique, Aymen les résultats.
 
 % ---------------------------------------------------------------------------
-\diapo{2}{Le projet : apprendre à trader par essais et erreurs}{1 min 10}{1:30}
-Notre point de départ est une question simple : peut-on faire découvrir une stratégie de trading à un programme, plutôt que de l'écrire à la main ?
+\diapo{2}{Le projet : apprendre à trader par essais et erreurs}{1 min 15}{1:40}
+Une stratégie de trading décide en continu quand acheter, quand vendre, et combien. L'apprentissage par renforcement propose de la faire découvrir à un programme plutôt que de l'écrire. Formellement, c'est un problème de décision markovien : à chaque instant, l'agent observe un état (le carnet, sa position, un signal), choisit une action (envoyer un ordre ou attendre) et reçoit une récompense, la variation de sa richesse. Il cherche la politique, une règle qui à chaque état associe une action, qui maximise l'espérance de la somme de ses récompenses.
 
-L'outil naturel, c'est l'apprentissage par renforcement. \geste{le schéma} Un agent, c'est-à-dire un programme, observe l'état du marché. Il choisit une action : acheter, vendre ou attendre. Il reçoit en retour son gain ou sa perte. Et il s'améliore par essais et erreurs.
+Tout est dans le mot « espérance » : elle est prise sous la loi du simulateur, c'est-à-dire sous la façon dont le simulateur fait réagir le marché aux ordres de l'agent. La politique apprise est optimale pour le simulateur, pas pour le marché. Et comme il faut des millions de journées d'essai, on ne peut pas se passer de simulateur.
 
-Le problème, c'est qu'il lui faut des millions de journées d'essai. Impossible sur le vrai marché : il s'entraîne donc dans un simulateur.
-
-\geste{les trois étapes} Le projet a trois étapes : construire ce simulateur ; y entraîner des agents en leur interdisant de manipuler le marché ; les tester sur des données réelles. Ce semestre, nous avons fait la première.
-
-\geste{l'encadré} Et voici l'idée qui guide tout le reste : l'agent apprend ce que le simulateur lui montre, y compris ses défauts.
-\cle{tout l'enjeu est la qualité du simulateur.}
+D'où trois volets : un simulateur réaliste ; des agents entraînés sans pouvoir manipuler ; une évaluation sur données réelles. Ce semestre porte sur le premier.
 
 % ---------------------------------------------------------------------------
-\diapo{3}{Le carnet d'ordres : là où se forment les prix}{1 min 20}{2:50}
-Pour savoir ce qu'il faut simuler, regardons comment se forme un prix en bourse. \geste{la figure} Voici un carnet d'ordres. Chaque barre est une file d'attente d'ordres à un prix donné : à gauche en bleu, ceux qui veulent acheter ; à droite en orange, ceux qui veulent vendre. Le meilleur prix d'achat et le meilleur prix de vente sont séparés d'un centime : c'est le spread. Le prix dont on parle, c'est le milieu.
+\diapo{3}{Le carnet d'ordres : là où se forment les prix}{1 min 15}{2:55}
+Ce qu'il faut simuler, c'est le carnet d'ordres. Les prix vivent sur une grille dont le pas, le tick, vaut un cent. À chaque prix, les ordres en attente forment une file, servie dans l'ordre d'arrivée. Trois événements la modifient : l'ordre limite rejoint une file ; l'annulation en retire un ordre ; l'ordre au marché consomme la meilleure file d'en face, et c'est la seule façon de produire une transaction.
 
-Trois choses peuvent arriver. \geste{pastille 1} Un ordre limite : quelqu'un propose d'acheter à 29,99 ; il se met au bout de la file et attend. \geste{pastille 2} Un ordre au marché : quelqu'un veut acheter tout de suite ; il prend ce qui est offert au meilleur prix de vente. C'est une transaction. \geste{pastille 3} Et une annulation : quelqu'un retire son ordre.
-
-\geste{l'encadré} Le point clé : le prix ne bouge que lorsqu'une des deux meilleures files est entièrement vidée. Si l'achat avait été un peu plus gros, la file à 30,01 disparaissait, et le prix montait.
-\cle{le prix bouge quand une file se vide.}
-\coupe{sauter la dernière phrase (« si l'achat avait été un peu plus gros\ldots »).}
+Nous visons les actions dites à grand tick, autour de 30 dollars, comme celles de l'article de référence : Pfizer, Intel, Verizon, AT\&T. Pour elles, un cent est grand par rapport au prix, si bien que le spread vaut presque toujours un tick. Conséquence : le prix ne bouge que lorsqu'une des deux meilleures files est entièrement vidée. L'information de court terme est donc dans la taille des files, et la formation du prix devient un problème de files d'attente. Un modèle de carnet, c'est alors la loi du prochain événement sachant l'état des files.
+\coupe{sauter la liste des actions (« Pfizer, Intel\ldots »).}
 
 % ---------------------------------------------------------------------------
-\diapo{4}{L'impact : acheter fait monter le prix}{1 min}{3:50}
-Que se passe-t-il quand quelqu'un veut acheter beaucoup ? Un fonds ne passe pas un énorme ordre d'un coup : il le découpe en petits ordres, sur une dizaine de minutes par exemple. C'est un \emph{métaordre}.
+\diapo{4}{L'impact : acheter fait monter le prix}{1 min 10}{4:05}
+La difficulté, c'est que l'agent n'est pas spectateur : ses ordres consomment des files, donc déplacent le prix. C'est l'impact de marché. Un investisseur qui veut acheter beaucoup découpe son achat en petits ordres étalés dans le temps : un métaordre. Deux régularités empiriques, robustes d'un marché à l'autre, décrivent son impact. Pendant l'exécution, il croît de façon concave, à peu près comme la racine carrée du volume exécuté : doubler le volume ne double pas l'impact. Après l'exécution, il n'est pas acquis : il se résorbe en partie, lentement. La courbe bleue est le profil que vise notre modèle : racine de $t/T$ pendant l'exécution, puis racine de $t/T$ moins racine de $t/T - 1$, qui décroît comme un sur racine de $t$.
 
-\geste{zone grise} Chaque petit achat consomme la file vendeuse, donc le prix monte : c'est l'impact de marché, le principal coût d'une stratégie qui traite de gros volumes.
-
-\geste{courbe bleue, après 10 minutes} Et voici ce qu'on observe sur les vrais marchés : une fois l'achat terminé, le prix redescend en partie. Le marché garde une mémoire des achats passés, et l'oublie progressivement.
-
-\geste{ligne orange pointillée} Retenez cette ligne : c'est ce qui se passerait dans un marché qui n'oublie rien. C'est exactement le défaut que nous allons rencontrer.
-\cle{l'impact est en partie transitoire : le marché a une mémoire.}
+Autrement dit, le marché a une mémoire du flux passé, qui s'efface peu à peu. La part de l'impact qui se résorbe s'appelle la part transitoire : c'est elle qui va tout décider.
+\coupe{ne pas énoncer la formule du profil.}
 
 % ---------------------------------------------------------------------------
-\diapo{5}{Deux façons de rater un simulateur}{1 min 20}{5:10}
-Pourquoi est-ce si important pour notre agent ? Parce qu'un simulateur peut échouer de deux façons.
+\diapo{5}{Deux façons de rater un simulateur}{1 min 20}{5:25}
+Pour un agent, deux défauts de simulateur sont rédhibitoires.
 
-\geste{boîte de gauche} Première façon : il ne réagit pas. Le plus simple serait de rejouer l'historique du marché. Mais alors, si l'agent achète une quantité énorme, il l'obtient au prix historique : le prix ne monte pas. L'agent apprend à prendre des positions gigantesques, et ses gains n'existent que dans le simulateur.
+Le premier : le simulateur ne réagit pas. C'est le cas si l'on rejoue l'historique : un gros achat est exécuté aux prix historiques, sans les faire monter. Le gain devient proportionnel à la taille, et l'agent apprend à prendre la plus grande position qu'on lui autorise.
 
-\geste{boîte de droite} Deuxième façon : le simulateur réagit, mais d'une façon que l'agent peut exploiter. Par exemple, acheter puis revendre, et gagner en moyenne sans avoir la moindre information sur le prix. Ce gain ne peut venir que de l'effet de l'agent lui-même sur le prix : c'est ce qu'on appelle une manipulation de prix. Il existe d'autres manipulations, comme le spoofing : afficher de gros ordres qu'on ne veut pas voir exécutés, pour tromper les autres, puis les annuler. C'est interdit, aux États-Unis comme en Europe.
-
-\geste{l'encadré} Un agent d'apprentissage trouvera tout gain que le simulateur permet. Il ne doit donc y avoir aucun aller-retour rentable sans information.
-\cle{aucun aller-retour ne doit rapporter sans information.}
-\coupe{ne pas parler du spoofing ici (Anass le mentionne slide 9).}
+Le second est plus subtil : le simulateur réagit, mais de façon exploitable. Huberman et Stanzl l'ont formalisé en 2004 : une manipulation de prix est un aller-retour, acheter puis revendre pour finir sans position, dont le gain espéré est strictement positif alors qu'aucune information ne prédit le prix. Ce gain ne peut venir que de l'effet de l'agent sur le prix, et on peut le répéter ou le grossir à volonté. Or un agent d'apprentissage est un optimiseur : si un tel aller-retour existe, il le trouvera. Il existe aussi des manipulations par ordres limites, comme le spoofing, interdit aux États-Unis par le Dodd--Frank Act et en Europe par le règlement sur les abus de marché.
+\coupe{remplacer la dernière phrase par « il existe aussi le spoofing ; nous y reviendrons ».}
 
 % ---------------------------------------------------------------------------
-\diapo{6}{Notre question}{50 s}{6:00}
-D'où notre question. \geste{l'encadré} Que faut-il au simulateur pour que la meilleure position soit finie, c'est-à-dire qu'elle ne soit pas simplement « la plus grande qu'on autorise », et pour qu'aucun aller-retour ne rapporte sans information ?
+\diapo{6}{Notre question}{40 s}{6:05}
+Notre question tient en deux exigences. D'abord, le problème de l'agent doit être bien posé : sa meilleure taille doit être finie, et ne pas dépendre des bornes arbitraires qu'on lui impose. Ensuite, sans information, tout aller-retour doit perdre en moyenne. Nous allons voir qu'une seule propriété assure les deux : une mémoire de l'impact qui enregistre aussi les ordres de l'agent.
 
-Notre réponse, que la suite va justifier : il faut une mémoire de l'impact, et cette mémoire doit enregistrer aussi les ordres de l'agent.
-
-Une précision : nous n'avons pas encore de données de marché ; tout ce que nous allons montrer est obtenu sur un marché synthétique.
-
-\textbf{Transition.} Anass va maintenant vous présenter le modèle, et l'argument.
+Une précision importante : nous n'avons pas encore de données de marché. Tout ce qui suit est obtenu sur un marché synthétique ; cela valide la méthode, pas un actif réel. Anass.
 
 % ===========================================================================
-\orateur{Partie 2 --- Le modèle et l'argument}{\oratB}{slides 7 à 10, 6 minutes}
+\orateur{Partie 2 --- Le modèle et l'argument}{\oratB}{slides 7 à 10, 7 minutes 35}
 % ===========================================================================
 
-\diapo{7}{Le modèle \emph{queue-reactive} : on réagit à l'état des files}{1 min 20}{7:20}
-Merci Mohamed. Le modèle que nous utilisons s'appelle \emph{queue-reactive}, « réactif aux files ». Il a été proposé par Huang, Lehalle et Rosenbaum en 2015 ; nous implémentons sa version récente, due à Noble, Rosenbaum et Souilmi.
+\diapo{7}{Le modèle \emph{queue-reactive} : on réagit à l'état des files}{1 min 45}{7:50}
+Merci Mohamed. Le modèle \emph{queue-reactive} de Huang, Lehalle et Rosenbaum décrit le carnet comme un processus de Markov de sauts. Dans chaque état, chaque événement possible, ajout, annulation ou transaction sur chaque file, arrive avec une intensité qui dépend de l'état : les participants réagissent aux files, d'où le nom. Sous deux hypothèses naturelles, les très grosses files décroissent en moyenne et le flux entrant est borné, un critère de Foster--Lyapunov donne l'ergodicité : une unique loi stationnaire, vers laquelle le carnet converge. C'est ce qui autorise à comparer des statistiques de long terme entre simulation et données.
 
-L'idée est que les participants réagissent à l'état du carnet, et que cet état se résume en deux nombres : le spread, et le déséquilibre entre les deux meilleures files. \geste{les deux barres} Ici, 30 unités à l'achat contre 10 à la vente : il y a plus d'acheteurs que de vendeurs, et le prochain mouvement de prix est plus souvent une hausse.
+La version de Noble, Rosenbaum et Souilmi, que nous implémentons, projette le carnet sur un état minimal : le spread, et le déséquilibre, c'est-à-dire la différence des deux meilleures files divisée par leur somme. Discrétisé, cela donne 42 états, tous bien observés. Dans chaque état, on tire un temps d'attente exponentiel, un type d'événement parmi douze, puis une taille dans une loi empirique.
 
-\geste{suivre la boucle} La simulation est une boucle. Dans l'état courant, on tire au hasard trois choses : quand arrive le prochain événement ; lequel, un ajout, une annulation ou une transaction ; et sa taille. On l'applique au carnet, l'état change, et on recommence.
+L'estimation est un maximum de vraisemblance explicite. La log-vraisemblance se sépare état par état, et l'intensité d'un événement est estimée par son nombre d'occurrences divisé par le temps passé dans l'état. La probabilité d'un événement est donc sa fréquence, et l'intensité totale l'inverse du temps d'attente moyen.
 
-\geste{l'encadré} Pour estimer le modèle, il suffit de compter : dans chaque état, la probabilité d'un événement est sa fréquence observée. Le modèle réagit aux ordres de l'agent, puisque ces ordres changent l'état. La question est : cela suffit-il ?
-\cle{un modèle simple, estimé en comptant, qui réagit aux ordres de l'agent.}
-
-% ---------------------------------------------------------------------------
-\diapo{8}{Sans mémoire, un aller-retour ne coûte rien}{1 min 45}{9:05}
-Non, et voici pourquoi. Prenons une journée de l'agent : il achète, il revend, et finit sans position. C'est un aller-retour. Pour étudier sa taille, on multiplie toutes ses quantités par un facteur $\mu$ : en pratique, $\mu$ est la position maximale qu'on l'autorise à prendre.
-
-\geste{la formule} On montre que son gain espéré s'écrit $\mu A$ moins $\mu^2 B$. Le premier terme est son avantage : ce que lui rapporte son information, moins le spread qu'il paie. Il est proportionnel à la taille. Le second est le coût de son propre impact, et il est proportionnel au carré de la taille : si je double mes ordres, je double l'impact subi par chaque unité, et je double le nombre d'unités.
-
-Tout se joue sur $B$. \geste{figure, courbe orange} Dans le modèle original, rien ne se souvient qu'un achat a fait monter le prix : son effet est permanent. J'achète, le prix monte ; je revends, il redescend d'autant. Ce que j'ai payé à l'aller, je le récupère au retour. Le coût d'impact d'un aller-retour est nul : $B$ vaut zéro.
-
-\geste{l'encadré} Le gain vaut alors $\mu A$ : dès que l'agent a un avantage, son gain croît sans limite avec sa taille. La meilleure position est « la plus grande permise » : le problème est mal posé.
-\cle{gain en $\mu$, coût en $\mu^2$ ; sans mémoire, le coût est nul, donc le problème est mal posé.}
-\coupe{sauter la justification du $\mu^2$ (« si je double mes ordres\ldots »).}
+Enfin, le modèle réagit à l'agent : un ordre change les files, donc l'état, donc la loi de tout ce qui suit. Est-ce suffisant ?
+\coupe{sauter l'ergodicité (de « Sous deux hypothèses » à « données »).}
 
 % ---------------------------------------------------------------------------
-\diapo{9}{La mémoire de l'impact rend le problème bien posé}{1 min 45}{10:50}
-Le modèle récent ajoute précisément ce qui manque : une mémoire. \geste{la formule} C'est une variable $\phi$ qui additionne les transactions passées, plus pour un achat, moins pour une vente, en les oubliant progressivement, sur une échelle d'une minute environ.
+\diapo{8}{Sans mémoire, un aller-retour ne coûte rien}{2 min 05}{9:55}
+Non. Pour le voir, prenons un modèle linéaire d'impact, dit de propagateur : le prix est celui qu'il y aurait eu sans l'agent, plus la somme des réponses à ses transactions passées ; une transaction de taille $x$ déplace le prix de $K(t)\,x$ au bout d'un temps $t$. L'agent fait un aller-retour : des quantités signées $x_i$ aux dates $t_i$, de somme nulle.
 
-Elle agit comme une force de rappel : après des achats, $\phi$ est positive, et les ventes deviennent plus probables. Le prix est ramené vers le bas : c'est la courbe bleue de la slide précédente.
+Une sommation par parties décompose son gain en trois termes. Un gain d'information : sa position multipliée par les variations du prix sans lui, positif seulement s'il a un signal. Le coût du spread. Et le coût de son propre impact, $\tfrac12\, x^\top M x$, où $M$ est la matrice des réponses $K(|t_i - t_j|)$ entre ses dates de transaction.
 
-\geste{l'encadré} Notre résultat, sur une version linéarisée de l'impact : si les transactions de l'agent entrent dans cette mémoire, le coût d'impact de n'importe quel aller-retour est strictement positif. Donc $B$ est positif, et \geste{le graphique} le gain n'est plus une droite mais une parabole : il existe une taille optimale finie, $\mu^\ast = A / 2B$. Et la même propriété exclut la manipulation : sans information, un aller-retour perd de l'argent en moyenne.
+Multiplions toutes les quantités par $\mu$ : les deux premiers termes sont linéaires en $\mu$, le troisième quadratique. C'est la formule affichée, avec $B = \tfrac12\, \E[x^\top M x]$. Le $\mu^2$ se lit simplement : doubler ses ordres double l'impact subi par chaque unité, et double le nombre d'unités.
 
-\geste{encadré du bas} Attention : c'est bien la mémoire des transactions \emph{de l'agent} qui compte. Si la mémoire ne voit que les autres participants, $B$ reste nul. Aymen va le vérifier.
-
-Une limite, que nous assumons : l'argument porte sur les transactions, pas sur les ordres affichés. Le spoofing sera traité au second semestre.
-\cle{la mémoire doit voir les ordres de l'agent ; alors la taille optimale est finie et les allers-retours sans information perdent.}
+Dans le modèle original, une fois la file vidée et le prix déplacé, la dynamique ne dépend plus que du nouvel état : c'est la propriété de Markov. Rien ne se souvient que le mouvement venait d'un achat, rien ne ramène le prix : $K$ est constant. Alors $M$ est un multiple de la matrice de uns, et $x^\top M x = k\,\bigl(\sum_i x_i\bigr)^2$, qui est nul pour tout aller-retour. $B$ est nul, $J$ est linéaire, et le maximum est au bord. Nous l'avons mesuré : une heure après le début d'un métaordre, le prix garde 90\,\% de sa hausse.
+\coupe{sauter la lecture du $\mu^2$ (« Le $\mu^2$ se lit simplement\ldots »).}
 
 % ---------------------------------------------------------------------------
-\diapo{10}{Valider le simulateur sans données de marché}{1 min 20}{12:10}
-Nous avons implémenté ce modèle en entier, y compris ses autres ajouts, comme une horloge réaliste où des participants rapides se font la course. Restait à le valider, sans données de marché.
+\diapo{9}{La mémoire de l'impact rend le problème bien posé}{2 min 15}{12:10}
+Le modèle récent ajoute la mémoire $\phi$ : les transactions passées, signées, pondérées par la racine de leur volume, et oubliées par un noyau $G$ en $(1 + t/\tau)^{-3/2}$, avec $\tau$ égal à 50 secondes. Son seul effet : quand $\phi$ est positive, la probabilité des ventes est multipliée par $e^{m\phi}$, et symétriquement pour les achats. C'est une force de rappel.
 
-\geste{le schéma} Nous avons construit un marché synthétique qui joue le rôle des données, volontairement plus riche que le modèle. On y estime le modèle comme on le ferait sur des données réelles, on simule le modèle estimé, et on vérifie qu'on retrouve le marché de départ.
+Linéarisons. À l'ordre un, ce biais donne au prix une dérive moyenne $-c\,\phi_t$. La réponse à une transaction unitaire devient $K(t) = k - c \int_0^t G$ : une partie permanente, plus une somme d'exponentielles décroissantes à poids positifs, parce que $G$ est complètement monotone, c'est-à-dire un mélange d'exponentielles.
 
-En chemin, nous avons trouvé deux biais dans les estimateurs de l'article. Le principal : on ne peut pas annuler un ordre dans une file vide, donc la fréquence observée des annulations est trop faible. \geste{les trois cases} Résultat sur la volatilité : 0,025 dans le marché de départ, 0,024 avec nos estimateurs corrigés, mais 0,018 avec les formules de l'article, un marché près de 30\,\% trop calme.
+Notre proposition. Pour un aller-retour, la partie permanente disparaît, puisque la somme des $x_i$ est nulle. Il reste, pour chaque exponentielle, la forme quadratique de la matrice $e^{-\rho |t_i - t_j|}$. Or cette matrice est la covariance d'un processus d'Ornstein--Uhlenbeck stationnaire observé aux dates $t_i$ : la forme quadratique est la variance de $\sum_i x_i U_{t_i}$, strictement positive dès que $x$ est non nul. Donc $B > 0$, $J$ est strictement concave, et maximale en $\mu^\ast = A / 2B$.
 
-Enfin, la mémoire fait ce qu'on attend : après un gros achat, sans mémoire, le prix garde 90\,\% de sa hausse une heure plus tard ; avec la mémoire, il redescend comme sur les marchés.
-\cle{corrigé, le simulateur retrouve le marché dont il est issu.}
-\coupe{sauter le dernier paragraphe (« Enfin, la mémoire\ldots »).}
+Deux conséquences. Sans information, $A$ se réduit au coût du spread, et tout aller-retour perd en moyenne : la manipulation par les transactions est exclue. Et la positivité des poids est essentielle : si l'impact continuait de croître après la transaction, certains allers-retours auraient une forme quadratique négative, et rapporteraient en $\mu^2$.
 
-\textbf{Transition.} Aymen va maintenant vous montrer ce que ce simulateur change pour une stratégie.
+Enfin, tout repose sur un point : les transactions de l'agent doivent entrer dans $\phi$. Sinon, sa propre réponse reste constante, et $B$ reste nul.
+\coupe{sauter « Et la positivité des poids\ldots en $\mu^2$ » (c'est dans les questions).}
+
+% ---------------------------------------------------------------------------
+\diapo{10}{Valider le simulateur sans données de marché}{1 min 30}{13:40}
+Restait à valider l'implémentation, sans données. Nous avons construit un marché de référence synthétique, volontairement plus riche que le modèle qu'on y estime : une horloge multimodale dont les courses de latence s'intensifient quand le carnet est déséquilibré, une activité qui varie dans la journée et d'un jour à l'autre, et sa propre mémoire, avec un autre noyau. Quarante journées, 4,7 millions d'événements. On estime le modèle, on simule le modèle estimé, on compare.
+
+Ce test a révélé deux biais dans les estimateurs de l'article. Le principal : le simulateur rejette les événements impossibles, comme une annulation dans une file vide. Nous montrons que la fréquence brute d'une telle annulation converge vers sa probabilité multipliée par la proportion des tirages faits quand la file est non vide : elle est sous-estimée. Nous ne comptons donc que les instants où tous les événements sont possibles, ce qui est sans biais. Le second : une annulation qui vide sa file est une observation censurée, que nous traitons par l'estimateur de Kaplan--Meier.
+
+\geste{les trois cases} Avec les formules brutes, le modèle annule trop peu, ses files sont trop grosses, et le marché est près de 30\,\% trop calme. Corrigé, il retrouve la volatilité de départ. Aymen.
+\coupe{sauter la phrase sur Kaplan--Meier.}
 
 % ===========================================================================
-\orateur{Partie 3 --- Les résultats et la suite}{\oratC}{slides 11 à 15, 5 minutes 30}
+\orateur{Partie 3 --- Les résultats et la suite}{\oratC}{slides 11 à 15, 6 minutes 20}
 % ===========================================================================
 
-\diapo{11}{Une stratégie simple pour tester le simulateur}{1 min 10}{13:20}
-Merci Anass. Pour tester tout cela, il faut un agent. Avant l'apprentissage, nous avons pris la plus simple des stratégies, celle de l'article. On dispose d'un signal $\alpha$ qui prédit en partie le prix ; ici, il est inventé. \geste{la figure, en haut} Quand $\alpha$ dépasse un seuil $\theta$, on achète ; quand il passe sous $-\theta$, on vend. \geste{la figure, en bas} La position est limitée à plus ou moins $\bar I$ : c'est la taille $\mu$ dont parlait Anass.
+\diapo{11}{Une stratégie simple pour tester le simulateur}{1 min 40}{15:20}
+Merci Anass. Pour tester l'argument dans le modèle complet, non linéarisé, nous prenons la stratégie de moyenne fréquence de l'article. Le signal $\alpha$ est un processus d'Ornstein--Uhlenbeck, d'écart-type 0,5, qui revient vers zéro en six minutes environ. Il entre dans le même biais que la mémoire : un $\alpha$ positif rend les achats du marché plus probables, donc il prédit le prix. C'est le gain d'information $A$ dont parlait Anass, et il est bien réel dans le simulateur : sur les mêmes journées, suivre le signal rapporte 874 par jour, le contrer en perd 2\,508.
 
-La question : quelle position $\bar I$ maximise le gain moyen par jour ? Le gain d'une journée est très bruité : pour comparer deux réglages équitablement, nous les faisons jouer sur exactement les mêmes journées aléatoires. Au total, plus de 4\,000 journées simulées.
-\cle{une stratégie de référence, dont la taille $\bar I$ est le $\mu$ de l'argument.}
+La règle : acheter quand $\alpha$ dépasse $\theta$, vendre quand il passe sous $-\theta$, avec une position bornée par $\Ibar$, qui joue le rôle de $\mu$.
 
-% ---------------------------------------------------------------------------
-\diapo{12}{Sans mémoire, plus gros est toujours mieux}{1 min 40}{15:00}
-Voici le résultat central. \geste{les axes} En abscisse, la position maximale autorisée ; en ordonnée, le gain moyen par jour. Chaque couleur est une version du marché.
-
-\geste{courbe verte} Sans mémoire, le gain est proportionnel à la position autorisée, et il ne s'arrête jamais. C'est exactement $\mu A$ : le problème est mal posé, et un agent apprendrait à prendre la plus grosse position possible.
-
-\geste{courbe orange} Avec une mémoire qui ne voit que les autres participants, la pente est divisée par deux, mais le gain monte toujours. $B$ reste nul.
-
-\geste{courbes bleues} Dès que la mémoire enregistre aussi les transactions de l'agent, la courbe plafonne vers 60, puis redescend et devient négative : c'est la parabole $\mu A - \mu^2 B$.
-
-\geste{l'encadré} C'est la confirmation, dans le modèle complet et non plus linéarisé, de l'argument d'Anass : c'est l'empreinte de l'agent dans la mémoire qui crée un optimum.
-\cle{droite sans mémoire, parabole quand la mémoire voit l'agent : la théorie est confirmée.}
+Le protocole compte autant que la règle. Une journée va de 10 h à 15 h 30, et la position est soldée à la clôture dans le carnet simulé : le coût de sortie, impact compris, est payé. Le gain journalier est très bruité, avec un écart-type de l'ordre de 2\,400. Nous utilisons donc des nombres aléatoires communs : chaque journée est une graine, tous les réglages voient le même signal et le même hasard de marché, et nous comparons des différences appariées, jour par jour. La variance d'une différence est bien plus faible que celle de chaque gain. Au total, 4\,440 journées simulées.
+\coupe{sauter la phrase sur la variance d'une différence.}
 
 % ---------------------------------------------------------------------------
-\diapo{13}{Le réglage appris sans mémoire est ruineux}{1 min 30}{16:30}
-Dernière étape : choisir les réglages, comme le ferait un agent. Nous avons cherché le meilleur seuil et la meilleure position dans chacun des deux simulateurs, puis testé les deux choix dans le marché complet, sur des journées qui n'avaient pas servi à choisir.
+\diapo{12}{Sans mémoire, plus gros est toujours mieux}{1 min 30}{16:50}
+Nous comparons quatre marchés qui ne diffèrent que par un mécanisme : sans mémoire ; une mémoire qui ne voit que les autres participants ; une mémoire qui voit aussi l'agent ; et le marché complet, qui ajoute l'horloge réaliste et les courses de latence. Dans le code, l'entrée de l'agent dans la mémoire est un seul paramètre, et chaque point utilise les mêmes 24 journées.
 
-\geste{carte de gauche} Le réglage appris sans mémoire prend la plus grosse position permise. Dans un marché qui se souvient, il perd près de 15\,000 par jour, et il perd de l'argent 92\,\% des jours.
+\geste{courbe verte} Sans mémoire, le gain par unité de position autorisée est constant, entre 84 et 102 par jour : c'est exactement $J = \mu A$. À 120 unités, plus de 12\,000 par jour, et rien ne l'arrête.
 
-\geste{carte de droite} Le réglage appris avec la mémoire gagne environ 2\,500 par jour, et ne perd qu'une journée sur six.
+\geste{courbe orange} Avec la mémoire des seuls autres participants, la pente est divisée par deux, mais reste une pente. C'est ce qu'annonçait Anass : cette mémoire rappelle une partie du flux informé que pousse $\alpha$ ; elle réduit $A$, mais ne crée aucun coût $B$ pour l'agent.
 
-\geste{l'encadré} Les paramètres appris sans mémoire ne sont pas seulement sous-optimaux : ils sont ruineux. C'est, en petit, ce qu'apprendrait un agent.
-\cle{les paramètres appris sans mémoire perdent 92\,\% des jours.}
+\geste{courbes bleues} Dès que l'agent entre dans la mémoire, le gain par unité décroît : le gain total plafonne vers 60 unités, autour de 1\,300 par jour, puis retombe à zéro ou en dessous à 120. C'est la parabole. L'horloge et les courses n'y changent presque rien : pour cette stratégie, le retournement vient de l'empreinte de l'agent dans la mémoire.
 
 % ---------------------------------------------------------------------------
-\diapo{14}{Bilan et suite du projet}{1 min 10}{17:40}
-Pour conclure. \geste{colonne de gauche} Sans mémoire de l'impact, le problème de l'agent est mal posé, et ses solutions sont ruineuses dans un marché qui se souvient. Avec une mémoire qui enregistre ses transactions, le problème est bien posé, et les allers-retours rentables disparaissent. Nous avons un simulateur complet et testé, et une stratégie de référence.
+\diapo{13}{Le réglage appris sans mémoire est ruineux}{1 min 55}{18:45}
+Reste à choisir les réglages, comme le ferait un agent, puis à vérifier hors échantillon. Sur une grille de seuils et de positions, le marché sans mémoire recommande le coin de la grille, $\theta = 0{,}45$ et $\Ibar = 240$ ; une grille plus large le repousserait encore. Dans le marché complet, la zone rentable est une crête : la meilleure position croît avec le seuil, car un seuil plus haut retourne la position moins souvent, donc paie moins souvent l'impact d'un retournement.
 
-Deux limites : nos données sont synthétiques, et l'intensité de la mémoire est encore mal connue ; or la meilleure position en dépend.
+Nous sélectionnons par élimination successive, en donnant plus de journées aux meilleurs réglages. Mais le vainqueur d'une telle sélection est biaisé vers le haut : parmi des réglages proches, il a aussi tiré les journées favorables. C'est la malédiction du vainqueur : réévalué sur 160 journées neuves, le nôtre tombe de 2\,809 à 1\,837. Nous retenons le finaliste le moins risqué, $\theta = 0{,}6$ et $\Ibar = 90$, mesuré une dernière fois sur 160 autres journées, qui ne servent à rien d'autre.
 
-\geste{colonne de droite} Au second semestre : les données réelles, pour calibrer cette mémoire ; l'entraînement d'agents, avec cette stratégie comme référence ; et les ordres affichés, avec des contraintes contre le spoofing.
+Résultat : le réglage appris sans mémoire perd près de 15\,000 par jour dans un marché qui se souvient, et perd de l'argent 92\,\% des jours. Il n'est pas sous-optimal, il est ruineux. Le nôtre gagne environ 2\,500 par jour. Enfin, l'optimum dépend de l'intensité $m$ de la mémoire, comme le prévoit $\mu^\ast = A/2B$ : de 90 unités pour la plus forte valeur testée à 240 ou plus pour celle de l'article. Surdimensionner est ruineux, sous-dimensionner coûte peu : 90 est le choix prudent.
+\coupe{sauter les deux dernières phrases (la sensibilité à $m$ est dans les questions).}
 
-\geste{l'encadré} En une phrase : un simulateur pour apprendre doit faire payer à l'agent son propre impact. Merci de votre attention.
+% ---------------------------------------------------------------------------
+\diapo{14}{Bilan et suite du projet}{1 min}{19:45}
+Pour conclure : un simulateur pour apprendre doit faire payer à l'agent son propre impact. Sans mémoire, le problème est mal posé ; avec une mémoire qui voit ses transactions, il est bien posé, et la même propriété exclut les allers-retours rentables. Nous avons un simulateur complet, testé brique par brique, et une stratégie de référence mesurée hors échantillon.
 
-\diapo{15}{Merci}{---}{17:40}
-Laisser cette slide affichée pendant les questions.
+Au second semestre, d'abord les données réelles, pour calibrer la mémoire : nous avons pour cela un estimateur du maximum de vraisemblance, concave en $m$, qui retrouve $m$ à 20\,\% près sur le marché synthétique. Ensuite l'environnement d'apprentissage, avec cette stratégie comme référence et le même protocole d'évaluation. Enfin les ordres limites : notre garantie ne couvre que les transactions, et il faudra contraindre l'agent contre le spoofing, par exemple en pénalisant les annulations rapides de gros ordres.
+
+\diapo{15}{Merci}{15 s}{20:00}
+Merci de votre attention. Nous sommes prêts pour vos questions. \geste{laisser cette slide affichée}
 
 \newpage
 % ===========================================================================
 \section*{\sffamily Questions probables du jury}
 % ===========================================================================
 
-Répondre en deux ou trois phrases. L'orateur indiqué répond en premier ; les autres complètent seulement si c'est utile.
+L'orateur indiqué répond en premier, en trois ou quatre phrases ; les autres complètent seulement si c'est utile. Les réponses vont plus loin que l'exposé : c'est ici qu'on montre qu'on maîtrise les détails.
+
+\subsection*{\sffamily Le problème et la démarche}
 
 \question{Pourquoi ne pas avoir utilisé de vraies données ?}{\oratA}
-Nous n'y avons pas encore accès. Le code est prêt : il n'attend qu'un chargeur de données. En attendant, nous avons validé toute la chaîne sur un marché synthétique ; les données réelles sont la priorité du second semestre.
+Nous n'y avons pas encore accès ; le code n'attend qu'un chargeur de données dans \texttt{data/}. Le marché synthétique valide la chaîne estimer--simuler--valider. Nos conclusions qualitatives (mal posé sans mémoire, bien posé avec) ne dépendent pas des valeurs numériques, seulement de la forme de la réponse du prix ; ce sont les valeurs, en particulier l'intensité $m$, que les données fixeront.
 
-\question{Votre marché synthétique sort de votre propre moteur : n'est-ce pas circulaire ?}{\oratB}
-En partie, et nous le disons. Mais il est volontairement plus riche que le modèle estimé : horloge dont les courses dépendent du déséquilibre, activité qui varie selon le jour et l'heure, autre noyau de mémoire. Le test est de savoir si un modèle plus simple, estimé sur ces données, retrouve leurs statistiques. Les nombres obtenus ne disent rien d'une action réelle.
+\question{Pourquoi l'apprentissage par renforcement plutôt que le contrôle optimal ?}{\oratA}
+Le contrôle optimal classique, comme Almgren--Chriss pour l'exécution, suppose un modèle d'impact simple et donne une solution explicite. Dès que l'état contient le carnet, un signal, la position dans les files et la latence, il n'y a plus de solution fermée ; l'apprentissage ne demande qu'un simulateur. C'est pourquoi tout repose sur la qualité de ce simulateur, et pourquoi la stratégie à seuils sert de référence paramétrique contre laquelle on mesurera les agents.
+
+\question{Et le spoofing ?}{\oratA}
+Dans un modèle \emph{queue-reactive}, ajouter un gros ordre limite change le déséquilibre, donc les probabilités des événements suivants : c'est exactement le levier du spoofing, et notre argument, qui porte sur les transactions, ne l'exclut pas. Aujourd'hui l'agent n'envoie que des ordres au marché : il ne peut pas spoofer. Au second semestre, il faudra vérifier que la réaction du simulateur à un gros ordre affiché est réaliste (la mémoire ne voit que les transactions), puis contraindre l'agent : restriction des actions, pénalité sur les annulations rapides de gros ordres, ou détection a posteriori.
+
+\subsection*{\sffamily Le modèle et l'argument}
+
+\question{Redonnez la preuve que $B > 0$.}{\oratB}
+Avec $K(t) = k_\infty + \sum_l a_l e^{-\rho_l t}$, on a $M = k_\infty \mathbf 1 \mathbf 1^\top + \sum_l a_l E^{(l)}$, avec $E^{(l)}_{ij} = e^{-\rho_l |t_i - t_j|}$. Pour un aller-retour, $\mathbf 1^\top x = 0$, donc $x^\top M x = \sum_l a_l\, x^\top E^{(l)} x$. Pour montrer que $E$ est définie positive, on construit un Ornstein--Uhlenbeck stationnaire aux dates $t_k$ : $U_1 = \xi_1$, $U_{k+1} = a_k U_k + \sqrt{1 - a_k^2}\, \xi_{k+1}$ avec $a_k = e^{-\rho(t_{k+1} - t_k)}$ et des $\xi_k$ gaussiennes indépendantes. Sa covariance est $E$, donc $x^\top E x = \operatorname{Var}\bigl(\sum_i x_i U_i\bigr) = \|\gamma\|^2$, où $\sum_i x_i U_i = \sum_k \gamma_k \xi_k$ et l'application $x \mapsto \gamma$ est triangulaire de diagonale non nulle, donc inversible. Comme les $a_l$ sont positifs et non tous nuls, $x^\top M x > 0$ pour $x \neq 0$.
+
+\question{Pourquoi les poids sont-ils positifs ? Et sinon ?}{\oratB}
+Les poids valent $a_l = c\, w_l / \rho_l$, où les $w_l$ sont ceux de $G$ en exponentielles. $G(t) = (1 + t/\tau)^{-\beta}$ est complètement monotone : c'est un mélange gamma d'exponentielles, $\Gamma(\beta)^{-1} \int_0^\infty s^{\beta - 1} e^{-s} e^{-st/\tau}\, ds$. L'approximation par douze exponentielles, par moindres carrés positifs, respecte cette positivité. Contre-exemple : $K(t) = 1 + e^{-t} - 2e^{-2t}$, qui croît après la transaction ; l'aller-retour $(1, -1)$ aux dates $0$ et $s$ donne $x^\top M x = 2\,(K(0) - K(s)) < 0$, et sans information il rapporte $\mu^2 K(s) - 2h\mu$, positif dès que $\mu > 2h / K(s)$. C'est la manipulation de Huberman et Stanzl ; Gatheral en tire la condition de non-arbitrage dynamique sur la forme de l'impact.
+
+\question{Pourquoi un noyau en puissance $-3/2$ ?}{\oratB}
+La réponse à une transaction est $K(t) = k - c\int_0^t G$, donc sa partie transitoire vaut $K(t) - k_\infty = c \int_t^\infty G$. Pour $G(t) \sim (t/\tau)^{-3/2}$, elle décroît en $t^{-1/2}$, comme le profil cible après un métaordre : $\sqrt{t/T} - \sqrt{t/T - 1} \sim \tfrac12 (t/T)^{-1/2}$. Une puissance plutôt qu'une exponentielle, parce que la mémoire du marché est longue et sans échelle de temps unique ; $\tau = 50$\,s ne sert qu'à régulariser en $0$. Le simulateur l'approche par douze exponentielles, ce qui rend la mise à jour de $\phi$ indépendante du nombre de transactions passées : entre deux transactions, chaque composante est simplement multipliée par $e^{-\rho_l \Delta t}$.
 
 \question{Votre argument est linéaire, le vrai modèle ne l'est pas.}{\oratB}
-C'est vrai : l'argument linéarise pour expliquer le mécanisme. Sa conclusion n'utilise qu'une chose : un aller-retour coûte plus que proportionnellement à sa taille. La slide 12 vérifie cette conclusion dans le modèle complet, non linéarisé.
+Deux linéarisations : le biais exponentiel à l'ordre un en $m\phi$, et $\sqrt V$ remplacé par une fonction linéaire du volume. Le calcul explique le mécanisme. Sa conclusion n'utilise qu'une chose : le coût d'un aller-retour croît plus vite que sa taille. C'est ce que mesure la slide 12 dans le modèle complet : le gain par unité de position est constant sans mémoire, et décroissant dès que l'agent est dans la mémoire.
 
-\question{Pourquoi le coût d'un aller-retour est-il strictement positif avec la mémoire ?}{\oratB}
-L'impact devient une partie permanente plus une somme d'exponentielles décroissantes à poids positifs. La partie permanente disparaît pour un aller-retour, puisque la somme des quantités est nulle ; chaque exponentielle donne la covariance d'un processus d'Ornstein--Uhlenbeck, donc une forme quadratique définie positive. Si l'impact continuait de croître après la transaction, certains allers-retours rapporteraient : c'est une manipulation (Huberman et Stanzl, Gatheral).
-
-\question{Comment avez-vous choisi l'intensité de la mémoire ?}{\oratC}
-Avec la méthode de l'article : chercher la valeur pour laquelle un métaordre suit le profil observé. Le critère n'est jamais atteint exactement, d'où une valeur de travail. Nous avons aussi un estimateur du maximum de vraisemblance, validé sur le marché synthétique (valeur retrouvée à 20\,\% près), que nous appliquerons aux données réelles.
-
-\question{Vos résultats dépendent-ils de cette intensité ?}{\oratC}
-Oui, fortement : la meilleure position va de 90 à 240 ou plus selon sa valeur. C'est ce que prédit $\mu^\ast = A/2B$ : impact plus fort, optimum plus petit. Les deux erreurs ne coûtent pas pareil : surdimensionner est ruineux, sous-dimensionner fait seulement renoncer à une partie du gain. D'où notre choix prudent, $\bar I = 90$.
-
-\question{Un gain de 2\,463 par jour, c'est beaucoup ?}{\oratC}
-L'unité est un centime fois une unité (la taille médiane d'un ordre). Mais le niveau reflète la force d'un signal que nous avons inventé : il ne dit rien d'une opportunité réelle. Ce qui compte, c'est la forme des courbes et la comparaison entre marchés.
-
-\question{Comment avez-vous choisi les réglages ? Pourquoi des journées neuves ?}{\oratC}
-Par élimination successive sur une grille, en donnant plus de journées aux meilleurs réglages. Le vainqueur d'une telle sélection est biaisé vers le haut : il a aussi eu de la chance (malédiction du vainqueur). Réévalué sur des journées neuves, notre premier vainqueur tombait de 2\,809 à 1\,837 par jour ; nous avons gardé le finaliste le moins risqué, mesuré sur 160 journées qui n'avaient servi à rien d'autre.
-
-\question{Et le spoofing ?}{\oratB}
-Notre argument ne couvre que les transactions. Aujourd'hui l'agent n'envoie que des ordres au marché : il ne peut pas spoofer. Au second semestre, nous ajouterons les ordres affichés, puis des contraintes : restreindre les actions, pénaliser les annulations rapides de gros ordres, ou détecter a posteriori. Il faudra aussi vérifier que le simulateur réagit de façon réaliste à un gros ordre affiché.
-
-\question{Qu'apportent les courses de latence ?}{\oratB}
-Peu pour notre stratégie, qui trade toutes les quelques minutes. Pour une stratégie haute fréquence qui réagit au déséquilibre, 31\,\% des ordres perdent la course, contre presque aucun avec une horloge simple.
+\question{Pourquoi le modèle est-il ergodique, et à quoi cela sert-il ?}{\oratB}
+Théorème de Huang, Lehalle et Rosenbaum : processus irréductible, grosses files qui décroissent ($f_i - g_i < -\delta$ dès que $q_i > C$), flux entrant borné ($\sum_i f_i \leq H$). On prend la fonction de Lyapunov $V(q) = \sum_i z^{(q_i - C)^+}$ avec $z$ proche de $1$ : le générateur vérifie $\mathcal L V \leq -\varepsilon V + b$, d'où la récurrence positive, une unique loi invariante et la convergence. Cela justifie deux pratiques : comparer des statistiques de long terme entre simulation et données, et tirer les files révélées après un mouvement de prix selon leur loi stationnaire. Pour le modèle récent, le cadre général est celui de Huang et Rosenbaum (2017), qui donnent aussi la convergence du prix renormalisé vers un brownien.
 
 \question{Quels biais avez-vous corrigés dans les estimateurs ?}{\oratB}
-Deux. Les événements impossibles : la fréquence brute d'une annulation est sous-estimée d'un facteur égal à la part du temps où la file est non vide ; nous comptons donc seulement quand tout est possible. Les tailles tronquées : une annulation qui vide sa file est une observation censurée, traitée par Kaplan--Meier.
+Les événements impossibles : si $\pi$ est la proportion des tirages faits quand la file $q_2$ est vide, la fréquence brute de l'annulation en $q_2$ converge vers $p_c\,(1 - \pi)$ (loi des grands nombres pour les martingales, sur chaque sous-suite où l'ensemble des événements impossibles est fixé). Sur nos tables jouets, $\pi = 5{,}5\,\%$ : entrée $0{,}130$, estimateur brut $0{,}123$, estimateur restreint $0{,}130$. Les tailles tronquées : une annulation qui vide sa file est censurée, d'où Kaplan--Meier ; une transaction plus grosse que sa file est comptée avec son reste, puisque le simulateur le reposte. Sans correction : files moyennes de $39{,}3$ au lieu de $31{,}8$, volatilité $0{,}018$ au lieu de $0{,}025$.
 
-\question{Le modèle reproduit-il les faits stylisés ?}{\oratB}
-Oui pour la composition des événements, la forme en U du déséquilibre avant les transactions, le volume et la volatilité médians. Non pour la dispersion d'un jour à l'autre et les queues épaisses des rendements, comme dans l'article.
+\question{Votre marché synthétique sort de votre propre moteur : n'est-ce pas circulaire ?}{\oratB}
+En partie, et nous le disons. Mais il est volontairement plus riche que le modèle estimé : courses qui dépendent du déséquilibre, activité variable selon le jour et l'heure, autre noyau de mémoire ($\tau = 120$\,s, exposant $1{,}3$, $m = 0{,}03$), un peu d'activité à spread large. Le test est de savoir si un modèle plus simple, estimé sur ces données, retrouve leurs statistiques. Il retrouve aussi les écarts connus de l'article : la dispersion d'un jour à l'autre et les queues épaisses des rendements lui échappent.
 
-\question{Le signal est-il vraiment exploitable ?}{\oratC}
-Oui : sur les mêmes journées, le suivre rapporte $+874$ par jour, le contrer perd $2\,508$.
+\question{Qu'apportent l'horloge en mélange et les courses de latence ?}{\oratB}
+Le temps d'attente sachant l'état et l'événement suit un mélange de cinq gaussiennes sur $\log_{10} \Delta t$, estimé par EM, cinq étant le minimum du BIC. Comme $p(\Delta t, e \mid \Phi) = p(e \mid \Phi)\, p(\Delta t \mid \Phi, e)$, changer d'horloge ne change pas la suite des événements, seulement leurs dates. Le mode, à 27 microsecondes, est le délai d'aller-retour d'un participant colocalisé ; les transactions rapides se concentrent aux déséquilibres extrêmes. Une stratégie haute fréquence qui achète quand le déséquilibre dépasse $0{,}85$ perd 31\,\% de ses courses, contre presque aucune avec l'horloge exponentielle. Pour notre stratégie de moyenne fréquence, l'effet est faible.
+
+\question{Pourquoi $\sqrt{V}$ dans la mémoire ?}{\oratB}
+C'est le choix de l'article : une transaction pèse dans la mémoire comme la racine de son volume. Il va dans le sens d'un impact concave : l'exposant de l'impact en fonction du volume exécuté passe de $1{,}10$ sans mémoire à $0{,}82$ avec. Conséquence pour l'agent : une position construite en peu de grosses transactions laisse moins de trace. Une transaction de 20 unités ajoute $\sqrt{20} \approx 4{,}5$ à $\phi$, quatre de 5 en ajoutent $4\sqrt5 \approx 8{,}9$. D'où notre plafond d'ordre à 80 unités, c'est-à-dire « prendre ce qu'offre la meilleure file ». C'est un choix de modélisation que seules les données confirmeront.
+
+\subsection*{\sffamily Les résultats}
+
+\question{Comment avez-vous choisi l'intensité $m$ ?}{\oratC}
+Comme l'article : chercher le $m$ pour lequel le niveau moyen du prix après un métaordre, rapporté au pic, vaut celui du profil cible, $0{,}33$. Sur $m$ de $0{,}03$ à $0{,}09$, ce rapport reste entre $0{,}75$ et $0{,}88$ : le critère n'est jamais atteint. Nous avons pris le $m$ qui minimise l'écart restant en ticks, $0{,}080$ ; comme cet écart diminue aussi parce que le pic diminue, c'est une valeur de travail, pas une calibration. L'alternative est la vraisemblance : à noyau fixé, elle est concave en $m$, car la dérivée seconde du log de la constante de normalisation vaut $c^2 r(1 - r) \geq 0$. Sur le marché synthétique, elle retrouve $m = 0{,}025$ pour $0{,}03$ ; $\tau$ et l'exposant se compensent le long d'une crête ($196$\,s et $1{,}76$ pour $120$\,s et $1{,}3$), mais le noyau estimé reste proche du vrai.
+
+\question{Vos résultats dépendent-ils de $m$ ?}{\oratC}
+Oui, fortement, comme le prédit $\mu^\ast = A/2B$ : la meilleure position vaut 90 unités pour $m = 0{,}090$, 120 pour $0{,}080$, 180 pour $0{,}055$, 240 ou plus pour $0{,}036$, la valeur de l'article. Les deux erreurs n'ont pas le même coût : $\Ibar = 240$ perd environ 8\,200 par jour si $m = 0{,}080$, alors que $\Ibar = 90$ gagne encore 6\,454 si $m = 0{,}036$, contre 10\,186 pour l'optimum. D'où le choix prudent.
+
+\question{Pourquoi des nombres aléatoires communs ?}{\oratC}
+Parce que $\operatorname{Var}(X - Y) = \operatorname{Var} X + \operatorname{Var} Y - 2\operatorname{Cov}(X, Y)$. Avec un écart-type journalier de l'ordre de 2\,400, des écarts de quelques centaines entre réglages seraient invisibles sur quelques dizaines de journées indépendantes ; sur les mêmes journées, les gains sont fortement corrélés et la différence se mesure. Le simulateur scinde sa graine en trois flux indépendants (marché, horloge, courses), si bien qu'un changement d'horloge ne change pas la suite des événements.
+
+\question{Pourquoi des journées neuves ? Que vaut votre intervalle ?}{\oratC}
+Le vainqueur d'une sélection parmi des réglages de qualité voisine est biaisé vers le haut. Notre premier vainqueur ($\theta = 0{,}9$, $\Ibar = 120$) passait de 2\,809 à 1\,837 sur 160 journées neuves ; les deux autres finalistes étaient à égalité ($72 \pm 570$ d'écart), et nous avons gardé le moins risqué : position plus petite, écart-type plus faible, deux fois moins de jours perdants. Le $\pm 368$ est la demi-largeur de l'intervalle de confiance à 95\,\%, sur 160 journées qui n'ont servi qu'à cette mesure ; pire journée : $-2\,996$.
+
+\question{Pourquoi l'optimum forme-t-il une crête ?}{\oratC}
+Un seuil plus haut retourne la position moins souvent. Chaque retournement est un aller-retour qui paie l'impact ; moins de retournements, c'est un coût $B$ plus faible par unité de position, donc un $\mu^\ast = A/2B$ plus grand. La meilleure position passe d'environ 90 pour $\theta$ entre $0{,}45$ et $0{,}6$ à 120 vers $0{,}75$--$0{,}9$ et 180 au-delà. Le long de la crête, le gain est presque plat, d'où plusieurs finalistes proches.
+
+\question{Un gain de 2\,463 par jour, c'est beaucoup ?}{\oratC}
+L'unité est un tick fois une unité, la taille médiane d'un événement. Le niveau reflète la force d'un signal que nous avons inventé : il ne dit rien d'une opportunité réelle. Ce qui compte, c'est la forme des courbes et la comparaison entre marchés.
 
 \section*{\sffamily Avant le jour J}
 \begin{itemize}[leftmargin=1.4em]
   \item Deux répétitions complètes chronométrées, avec les changements d'orateur. Noter l'heure aux slides 6 et 10.
-  \item Chacun lit à voix haute la partie des deux autres une fois : en cas de blanc, un autre peut reprendre.
-  \item Le jour même : le PDF \texttt{soutenance.pdf} sur une clé USB et sur un ordinateur ; vérifier que le projecteur affiche du 16:9 ; ouvrir le PDF en plein écran.
-  \item Pour changer la répartition des orateurs : modifier les trois macros \texttt{\textbackslash oratA}, \texttt{\textbackslash oratB}, \texttt{\textbackslash oratC} en tête de \texttt{script.tex}, puis les prénoms cités dans les présentations et les transitions.
+  \item Anass : savoir refaire au tableau, en une minute, la preuve de $B > 0$ (Ornstein--Uhlenbeck) et le contre-exemple.
+  \item Chacun lit une fois à voix haute la partie des deux autres : en cas de blanc, un autre peut reprendre.
+  \item Le jour même : \texttt{soutenance.pdf} sur une clé USB et sur un ordinateur ; vérifier que le projecteur affiche du 16:9.
 \end{itemize}
 
 \end{document}
