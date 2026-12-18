@@ -148,38 +148,66 @@ Nous apportons quatre contributions. Un argument mathématique : le modèle orig
 % ===========================================================================
 
 \diapo{7}{Le modèle \emph{queue-reactive} : on réagit à l'état des files}{1 min 20}{6:20}
-Merci Mohamed. Le modèle \emph{queue-reactive} de Huang, Lehalle et Rosenbaum décrit le carnet comme un processus de Markov de sauts dont les intensités dépendent de l'état des files. Nous en donnons une démonstration de l'ergodicité par un critère de Foster--Lyapunov : si les grosses files décroissent en moyenne et que le flux entrant est borné, le carnet converge vers une unique loi stationnaire. C'est ce qui permet de comparer simulation et données sur des statistiques de long terme.
+Merci Mohamed.
 
-Nous implémentons la version de Noble, Rosenbaum et Souilmi. L'état y est réduit au spread et au déséquilibre des deux meilleures files : 42 états, tous bien observés. Dans chaque état, on tire un temps d'attente, un type d'événement parmi douze, puis une taille dans une loi empirique ; une transaction plus grosse que sa file la vide et déplace le prix d'un coup. L'estimation est un maximum de vraisemblance explicite : l'intensité d'un événement est son nombre d'occurrences divisé par le temps passé dans l'état. L'article ajoute une horloge réaliste, un signal, et une mémoire de l'impact. Commençons sans la mémoire.
-\coupe{sauter la phrase sur l'ergodicité.}
+Le modèle \emph{queue-reactive}, introduit par Huang, Lehalle et Rosenbaum, décrit le carnet d'ordres comme un processus de Markov de sauts. Son principe est que les intensités d'arrivée des ordres dépendent de l'état des files : lorsqu'une file est presque vide, par exemple, les annulations et les transactions de ce côté deviennent plus fréquentes.
+
+Nous démontrons que ce processus est ergodique, par un critère de Foster--Lyapunov : les grandes files décroissent en moyenne et le flux entrant est borné. Le carnet converge donc vers une loi stationnaire unique, ce qui justifie la comparaison entre simulation et données sur le long terme.
+
+Nous avons implémenté la version de Noble, Rosenbaum et Souilmi. L'état y est résumé par deux variables, le spread et le déséquilibre entre les deux meilleures files, soit 42 états, tous bien observés. Dans chaque état, on tire successivement un temps d'attente, un événement parmi douze, puis sa taille. Une transaction plus grande que la file la vide entièrement et déplace le prix.
+
+L'estimation se fait par maximum de vraisemblance et donne des formules explicites : l'intensité d'un événement dans un état est son nombre d'occurrences dans cet état, divisé par le temps total passé dans cet état.
+
+L'article ajoute trois éléments : une horloge réaliste, un signal et une mémoire de l'impact. Nous commençons par le modèle sans mémoire.
+\coupe{sauter le paragraphe sur l'ergodicité.}
 
 % ---------------------------------------------------------------------------
 \diapo{8}{Sans mémoire, un aller-retour ne coûte rien}{1 min 55}{8:15}
-Sans mémoire, le modèle réagit aux ordres de l'agent, puisqu'ils changent l'état. Nous montrons que cela ne suffit pas. Représentons l'impact par un propagateur : une transaction $x$ à la date $s$ ajoute $K(t - s)\, x$ au prix à la date $t$. Notre lemme décompose le P\&L d'un aller-retour en trois termes : un gain d'information, la position multipliée par les variations du prix sans l'agent ; le spread ; et le coût d'impact $\tfrac12\, x^\top M x$, où $M$ est la matrice des $K(|t_i - t_j|)$. Pour la stratégie de taille $\mu$, cela donne $J(\mu) = \mu A - \mu^2 B$, avec $B = \tfrac12\, \E[x^\top M x]$. Nous appelons le problème bien posé si $J$ atteint son maximum en une taille finie, indépendante des bornes imposées à l'agent : tout se joue sur $B$.
+Sans mémoire, le modèle réagit déjà aux ordres de l'agent, puisque ceux-ci modifient l'état du carnet. Nous allons montrer que cela ne suffit pas.
 
-Dans le modèle original, une fois la file vidée, la suite ne dépend que du nouvel état : rien ne ramène le prix, et $K$ est constant. Alors $x^\top M x = k\,\bigl(\sum_i x_i\bigr)^2$, nul pour tout aller-retour. $B = 0$, $J = \mu A$, et la meilleure taille est la plus grande permise.
+Pour l'analyse, nous représentons l'impact par un propagateur : une transaction effectuée à un instant donné modifie le prix ultérieur d'une quantité qui dépend du temps écoulé.
 
-Nous l'avons mesuré dans notre simulateur, sur 2\,000 métaordres : le prix monte de 2,4 ticks et en garde 90\,\% une heure après le début de l'exécution. Et l'impact y croît presque linéairement avec le volume exécuté, au lieu de la croissance concave observée sur les marchés.
+Notre lemme décompose le P\&L d'un aller-retour en trois termes : un gain d'information, qui correspond à la position multipliée par les variations du prix indépendantes de l'agent ; le coût du spread ; et un coût d'impact, qui prend la forme d'une forme quadratique en les ordres de l'agent.
+
+Pour une stratégie de taille $\mu$, le gain espéré s'écrit $\mu A - \mu^2 B$, où $A$ mesure l'information et $B$ le coût d'impact. Nous dirons que le problème est bien posé si ce gain atteint son maximum en une taille finie, indépendamment des limites imposées à l'agent. Tout repose donc sur $B$.
+
+Dans le modèle original, une fois la file vidée, aucun mécanisme ne ramène le prix : l'impact est permanent et le noyau $K$ est constant. Le coût d'impact d'un aller-retour est alors nul, puisque la position est soldée. On obtient $B = 0$, le gain vaut $\mu A$, et la taille optimale est la plus grande taille autorisée.
+
+Nous l'avons vérifié sur 2\,000 métaordres simulés : le prix monte de 2,4 ticks et en conserve 90\,\% une heure après le début de l'exécution. De plus, l'impact croît presque linéairement avec le volume exécuté, alors qu'il croît de façon concave sur les marchés réels.
 
 % ---------------------------------------------------------------------------
 \diapo{9}{La mémoire de l'impact rend le problème bien posé}{2 min 55}{11:10}
-L'article ajoute la mémoire $\phi$ : les transactions passées, signées, pondérées par la racine de leur volume et par le noyau $G(t) = (1 + t/\tau)^{-3/2}$. Après des achats nets, $\phi$ est positive et la probabilité des ventes est multipliée par $e^{m\phi}$ : c'est une force de rappel.
+L'article introduit une mémoire $\phi$, qui agrège les transactions passées : chacune est comptée avec son signe, pondérée par la racine de son volume et par un noyau décroissant dans le temps. Après des achats nets, $\phi$ est positive et la probabilité des ventes augmente. La mémoire agit donc comme une force de rappel sur le prix.
 
-Une fois la mémoire linéarisée, la réponse du prix à une transaction devient une part permanente plus des exponentielles décroissantes à poids positifs, car $G$ est un mélange d'exponentielles. Notre proposition : pour une telle réponse, $x^\top M x > 0$ pour tout aller-retour non nul. La part permanente disparaît, car la somme des $x_i$ est nulle ; et chaque matrice $e^{-\rho |t_i - t_j|}$ est définie positive, puisque c'est la covariance d'un processus d'Ornstein--Uhlenbeck stationnaire observé aux dates $t_i$. Donc $B > 0$, et la taille optimale $\mu^\ast = A / 2B$ est finie.
+Notre proposition porte sur la version linéarisée de cette mémoire. La réponse du prix à une transaction s'écrit alors comme une composante permanente plus une somme d'exponentielles décroissantes à poids positifs. La composante permanente ne contribue pas au coût d'un aller-retour. En revanche, chaque terme exponentiel correspond à la covariance d'un processus d'Ornstein--Uhlenbeck, qui est définie positive. On en déduit $B > 0$, et une taille optimale finie, égale à $A / 2B$.
 
-Trois conséquences. Les transactions de l'agent doivent entrer dans $\phi$ : sinon sa propre réponse reste constante, et la mémoire réduit seulement $A$. Sans information, tout aller-retour perd en moyenne : la manipulation par les transactions est exclue. En revanche, l'argument ne couvre pas les ordres limites : c'est le levier du spoofing.
+Ce résultat a trois conséquences. Premièrement, les transactions de l'agent doivent elles-mêmes alimenter la mémoire : dans le cas contraire, la réponse à ses propres ordres redevient constante et l'on retombe sur la situation précédente. Deuxièmement, la mémoire ne peut que réduire $A$ : en l'absence d'information, un aller-retour est perdant en moyenne, ce qui exclut la manipulation par les transactions. Troisièmement, l'argument ne couvre pas les ordres limites, ce qui laisse ouverte la possibilité du spoofing.
 
-Reste à calibrer $m$. L'article cherche le $m$ pour lequel un métaordre suit en moyenne le profil cible que montrait Mohamed. Sur notre marché, ce critère n'est jamais atteint : le niveau moyen après l'exécution reste entre 75 et 88\,\% du pic, pour une cible de 33\,\%. Nous retenons $m = 0{,}080$, qui minimise l'écart restant, comme valeur de travail. Avec cette valeur, la mémoire corrige le défaut de la slide précédente : sur les mêmes 2\,000 métaordres, le pic tombe de 2,4 à 0,85 tick, la croissance pendant l'exécution devient concave, et une heure après, le prix ne garde plus qu'environ un quart de son pic, au lieu de 90\,\%. Pour les données réelles, nous avons écrit une alternative au critère de l'article : le maximum de vraisemblance sur le flux de transactions, concave en $m$ à noyau fixé ; sur le marché synthétique, il retrouve $m = 0{,}025$ pour une vraie valeur de 0,03.
-\coupe{sauter la dernière phrase (le maximum de vraisemblance, qui est dans les questions).}
+Il reste à calibrer l'intensité $m$ de la mémoire. L'article choisit $m$ de sorte qu'un métaordre suive en moyenne le profil cible présenté par Mohamed. Dans ce profil, le niveau moyen du prix sur les cinquante minutes qui suivent l'exécution vaut un tiers du pic. Sur notre marché, ce critère n'est jamais atteint : ce niveau reste compris entre 75 et 88\,\% du pic. Nous retenons donc $m = 0{,}080$, qui minimise l'écart restant. Il s'agit d'une valeur de travail plutôt que d'une calibration au sens strict.
+
+Avec cette valeur, la mémoire corrige le défaut identifié précédemment. Sur les mêmes 2\,000 métaordres, le pic passe de 2,4 à 0,85 tick, la croissance pendant l'exécution devient concave, et une heure après, le prix ne conserve plus qu'environ un quart du pic, contre 90\,\% sans mémoire.
+
+Pour les données réelles, nous proposons une alternative : l'estimation de $m$ par maximum de vraisemblance sur le flux de transactions, qui est concave en $m$ à noyau fixé. Sur notre marché synthétique, elle donne $m = 0{,}025$ pour une valeur réelle de $0{,}03$.
+\coupe{sauter le dernier paragraphe (le maximum de vraisemblance, qui est dans les questions).}
 
 % ---------------------------------------------------------------------------
 \diapo{10}{Valider le simulateur sans données de marché}{2 min 05}{13:15}
-Restait à construire un simulateur fiable. Nous avons implémenté le modèle complet. Le tirage biaisé par la mémoire se fait sans recalculer la loi, par un tirage uniforme avec rejet dont nous démontrons l'exactitude. Chaque brique est testée ; en boucle fermée, sur un million d'événements, nous retrouvons les 210 probabilités d'entrée à moins de 2,5 écarts-types.
+Il restait à construire un simulateur fiable. Nous avons implémenté le modèle complet.
 
-Faute de données, nous avons construit un marché de référence plus riche que le modèle, avec sa propre mémoire et des courses qui dépendent du déséquilibre : 40 journées, 4,7 millions d'événements. On y estime le modèle, on le simule, on compare. C'est ainsi que nous avons trouvé deux biais dans les estimateurs de l'article. Le simulateur rejette les événements impossibles, comme une annulation dans une file vide ; nous démontrons que la fréquence brute converge alors vers la vraie probabilité multipliée par la part des tirages où la file est non vide. Et une annulation qui vide sa file est une observation censurée, que nous traitons par Kaplan--Meier. \geste{les trois cases} Sans ces corrections, les files sont trop grosses, 39 unités au lieu de 32, et la volatilité tombe de 0,025 à 0,018. Corrigé, le modèle retrouve le volume, la volatilité et la taille des files, ainsi que les faits stylisés de l'article, avec les mêmes deux limites : la dispersion d'un jour à l'autre et les queues épaisses.
+Le tirage des événements biaisé par la mémoire se fait sans recalculer la loi à chaque pas, grâce à un tirage uniforme avec rejet, dont nous démontrons l'exactitude.
 
-L'horloge en mélange retrouve le pic des courses de latence à 27 microsecondes : une stratégie haute fréquence y voit 31\,\% de ses ordres perdre la course, contre presque aucun avec une horloge exponentielle. Aymen.
-\coupe{sauter la phrase sur le tirage biaisé.}
+Chaque composant a été testé. En boucle fermée, sur un million d'événements, nous retrouvons les 210 probabilités d'entrée à moins de 2,5 écarts-types.
+
+En l'absence de données, nous avons construit un marché de référence volontairement plus riche que le modèle, avec sa propre mémoire et des courses de latence qui dépendent du déséquilibre. Il représente 40 journées, soit 4,7 millions d'événements. Nous y estimons le modèle, le simulons, puis comparons les résultats.
+
+Cette démarche nous a permis d'identifier deux biais dans les estimateurs de l'article. D'une part, le simulateur rejette les événements impossibles, comme une annulation dans une file vide ; la fréquence brute converge alors vers la vraie probabilité multipliée par la proportion de tirages où la file n'est pas vide. D'autre part, une annulation qui vide sa file ne révèle qu'une borne inférieure de sa taille : c'est une observation censurée, que nous traitons par l'estimateur de Kaplan--Meier. \geste{les trois cases} Sans ces corrections, les files sont trop grandes, 39 unités au lieu de 32, et la volatilité tombe de 0,025 à 0,018.
+
+Une fois ces corrections appliquées, le modèle reproduit le volume, la volatilité, la taille des files et les faits stylisés de l'article, avec les deux mêmes limites : la dispersion d'un jour à l'autre et les queues épaisses des rendements.
+
+Enfin, l'horloge en mélange retrouve le pic des courses de latence, à 27 microsecondes. Dans ce cadre, une stratégie haute fréquence voit 31\,\% de ses ordres perdre la course, contre presque aucun avec une horloge exponentielle.
+
+Aymen.
+\coupe{sauter le paragraphe sur le tirage biaisé.}
 
 % ===========================================================================
 \orateur{Partie 3 --- La stratégie, les résultats, la suite}{\oratC}{slides 11 à 15, 6 minutes 45}
