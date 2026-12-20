@@ -29,7 +29,7 @@ from typing import NamedTuple, Optional
 import numpy as np
 import pandas as pd
 
-from qr_engine import Impact, MixtureClock, Order, QRParams, Simulator, Strategy, _Stream
+from qr_engine import Impact, MixtureClock, Order, QRParams, Simulator, Strategy, _Stream, load_compiled_loop
 from paper_repro import DAY, GridOUSignal
 
 
@@ -242,6 +242,7 @@ def evaluate(jobs, processes: Optional[int] = None) -> pd.DataFrame:
     else:
         methods = mp.get_all_start_methods()
         ctx = mp.get_context("fork" if "fork" in methods else methods[0])
+        load_compiled_loop()                  # once here rather than in every worker
         with ctx.Pool(processes, initializer=use, initargs=(_MODEL,)) as pool:
             rows = list(pool.imap(_job, jobs, chunksize=1))
     return pd.DataFrame(rows)

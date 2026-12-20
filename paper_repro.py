@@ -27,7 +27,7 @@ import numpy as np
 from qr_engine import (ASK, BID, CREATE_ASK, CREATE_BID, EVENTS, EVENT_INDEX,
                        N_IMB_BINS,TRADE_ASK, TRADE_BID, Event, Impact, ImbalanceTaker, Kind,
                        MixtureClock, QRParams, SignalTaker, Simulator, TWAP, Tally,
-                       hourly_volume, last_trade_prices, market_trades, mid_at)
+                       hourly_volume, last_trade_prices, load_compiled_loop, market_trades, mid_at)
 
 TICK = 0.01                       # dollars per tick
 DAY = 5.5 * 3600                  # 10:00 to 15:30, as in the paper (s2.7)
@@ -240,6 +240,7 @@ def parallel_map(func, tasks, processes: Optional[int] = None):
         return
     methods = mp.get_all_start_methods()
     ctx = mp.get_context("fork" if "fork" in methods else methods[0])
+    load_compiled_loop()                      # once here rather than in every worker
     with ctx.Pool(processes) as pool:
         yield from pool.imap(func, tasks)
 

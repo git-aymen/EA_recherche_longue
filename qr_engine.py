@@ -27,9 +27,11 @@ Conventions
 
 from __future__ import annotations
 
+import warnings
 from bisect import bisect_right
 from dataclasses import dataclass
 from enum import IntEnum
+from functools import cached_property, lru_cache
 from math import ceil, exp, log, pi, sqrt
 from typing import Callable, NamedTuple, Optional
 
@@ -415,20 +417,32 @@ class _Stream:
 
     def __init__(self, draw: Callable[[int], np.ndarray], chunk: int = 4096):
         self._draw, self._chunk = draw, chunk
-        self._buf, self._k = [], 0
+        self._block, self._k = np.empty(0), 0    # numbers drawn so far and how many are used
+        self._buf = []                           # the block as a list, made when first needed
 
     def __call__(self) -> float:
-        if self._k == len(self._buf):
-            self._buf, self._k = self._draw(self._chunk).tolist(), 0
+        if self._k >= len(self._buf):
+            if self._k == len(self._block):
+                self._block, self._k = self._draw(self._chunk), 0
+            self._buf = self._block.tolist()
         value = self._buf[self._k]
         self._k += 1
         return value
 
+    def reserve(self, n: int, chunk: int = 0) -> np.ndarray:
+        """The current block, with at least n unused numbers from position _k on (for qr_fast)."""
+        left = len(self._block) - self._k
+        if left < n:
+            fresh = self._draw(max(n - left, chunk, self._chunk))
+            self._block = np.concatenate([self._block[self._k:], fresh]) if left else fresh
+            self._buf, self._k = [], 0
+        return self._block
 
-def _cdf(pmf: np.ndarray) -> list:
-    """Cumulative distribution along the last axis, as nested lists ending at exactly 1."""
+
+def _cdf(pmf: np.ndarray) -> np.ndarray:
+    """Cumulative distribution along the last axis, ending at exactly 1."""
     c = np.cumsum(pmf, axis=-1)
-    return (c / c[..., -1:]).tolist()
+    return c / c[..., -1:]
 
 
 # ---------------------------------------------------------------------------
@@ -459,7 +473,7 @@ class MixtureClock:
         if (weights < 0).any() or not np.allclose(weights.sum(axis=-1), 1.0):
             raise ValueError("mixture weights must be non-negative and sum to 1")
         self.weights, self.means, self.sigmas = weights, means, sigmas
-        self._cdf = _cdf(weights)
+        self._cdf = _cdf(weights).tolist()
         self._means, self._sigmas = means.tolist(), sigmas.tolist()
         rng = np.random.default_rng(seed)
         self._u = _Stream(rng.random)
@@ -958,6 +972,33 @@ class Recording:
         return df
 
 
+class _Log:
+    """Recorded rows as arrays, in blocks: where the compiled loop of qr_fast writes."""
+
+    def __init__(self):
+        self.blocks = []             # [times and dts (2, capacity), other columns (16, capacity), rows used]
+
+    def space(self) -> tuple:
+        """The block to write to, with room for at least one step."""
+        if not self.blocks or self.blocks[-1][0].shape[1] - self.blocks[-1][2] < 3:
+            capacity = min(4096 << 2 * len(self.blocks), 2 ** 20)
+            self.blocks.append([np.empty((2, capacity)),
+                                np.empty((len(_COLUMNS) - 2, capacity), dtype=np.int64), 0])
+        return tuple(self.blocks[-1])
+
+    def filled(self, n: int) -> None:
+        self.blocks[-1][2] = n
+
+    def add(self, rows: list) -> None:
+        """Append rows recorded by the Python loop as a full block."""
+        columns = list(zip(*rows))
+        self.blocks.append([np.array(columns[:2], dtype=float), np.array(columns[2:], dtype=np.int64), len(rows)])
+
+    def column(self, c: int) -> np.ndarray:
+        part, c = (0, c) if c < 2 else (1, c - 2)
+        return np.concatenate([block[part][c, :block[2]] for block in self.blocks])
+
+
 class Simulator:
     """Runs Algorithm 1 and, optionally, the extensions of sections 3 to 5.
 
@@ -984,13 +1025,21 @@ class Simulator:
     time: if the order arrives first it fills, and that market event still
     happens at its own time, on the book the fill left (as in the authors'
     implementation); it is dropped if it is no longer possible there.
+
+    step() below is the definition of the model. run() goes through a compiled
+    copy of it (qr_fast.py, needs numba) that gives the same numbers many times
+    faster, when it knows every object involved; otherwise it calls step() in a
+    loop. Simulator.compiled = False always uses step().
     """
+
+    compiled = True
 
     def __init__(self, params: QRParams, book: Optional[OrderBook] = None, seed=None,
                  clock=None, impact: Optional[Impact] = None, signal: Optional[OUSignal] = None,
                  strategy: Optional[Strategy] = None, self_impact: bool = True,
                  race_fill: Optional[Callable[[float, Order], float]] = None, record: bool = True):
         main_seed, clock_seed, race_seed = np.random.SeedSequence(seed).spawn(3)
+        self._keep = record
         if not record:
             self._record = lambda *row: None
         rng = np.random.default_rng(main_seed)
@@ -1006,18 +1055,23 @@ class Simulator:
         self.n_events = 0
         self._u = _Stream(rng.random)
         self._race_u = _Stream(np.random.default_rng(race_seed).random)
-        self._event_cdf = _cdf(params.event_probs)
-        self._size_cdf = _cdf(params.size_pmf)
-        self._deep_cdf = _cdf(params.deep_pmf)
+        self._cdfs = {"event": _cdf(params.event_probs), "size": _cdf(params.size_pmf), "deep": _cdf(params.deep_pmf)}
         self._n_spread = params.n_spread_states
         self._trade_bid, self._trade_ask = TRADE_BID, TRADE_ASK
-        self._p_trade_bid = params.event_probs[:, :, TRADE_BID].tolist()
-        self._p_trade_ask = params.event_probs[:, :, TRADE_ASK].tolist()
+        self._p_trade = params.event_probs[:, :, [TRADE_BID, TRADE_ASK]].astype(float, order="C")
+        self._p_trade_bid, self._p_trade_ask = self._p_trade[..., 0].tolist(), self._p_trade[..., 1].tolist()
         self._biased = impact is not None or signal is not None
         self._pending: Optional[Order] = None
         self._rows: list = []
-        self.book.refill = lambda level: bisect_right(self._deep_cdf[level - 1], self._u())
+        self._log, self._setup = _Log(), None            # for qr_fast
+        self._refill = lambda level: bisect_right(self._deep_cdf[level - 1], self._u())
+        self.book.refill = self._refill
         self._initial = self._snapshot()
+
+    # The tables as nested lists, for step(); made when first needed.
+    _event_cdf = cached_property(lambda self: self._cdfs["event"].tolist())
+    _size_cdf = cached_property(lambda self: self._cdfs["size"].tolist())
+    _deep_cdf = cached_property(lambda self: self._cdfs["deep"].tolist())
 
     # ----- pieces of one step ---------------------------------------------
 
@@ -1157,12 +1211,25 @@ class Simulator:
             raise ValueError("give a duration, a number of events, or both")
         t_end = float("inf") if duration is None else self.t + duration
         n_end = float("inf") if n_events is None else self.n_events + n_events
+        fast = load_compiled_loop() if self.compiled else None
+        if fast is not None and fast.run(self, t_end, n_end):
+            return self.recording()
         step = self.step
         while self.t < t_end and self.n_events < n_end:
             step()
         return self.recording()
 
+    def _close_rows(self) -> None:
+        """Move the rows recorded by step() to the log, to keep rows in order."""
+        if self._rows:
+            self._log.add(self._rows)
+            self._rows = []
+
     def recording(self) -> Recording:
+        if self._log.blocks:
+            self._close_rows()
+            return Recording(**{name: self._log.column(c) for c, name in enumerate(_COLUMNS)},
+                             initial=dict(self._initial))
         columns = list(zip(*self._rows)) if self._rows else [()] * len(_COLUMNS)
         arrays = {name: np.array(col, dtype=float if name in ("time", "dt") else np.int64)
                   for name, col in zip(_COLUMNS, columns)}
@@ -1171,9 +1238,20 @@ class Simulator:
     def flush(self) -> Recording:
         """The recording since the last flush; then forget it, to keep long runs light."""
         rec = self.recording()
-        self._rows = []
+        self._rows, self._log = [], _Log()
         self._initial = self._snapshot()
         return rec
+
+
+@lru_cache(maxsize=None)
+def load_compiled_loop():
+    """The qr_fast module, or None if it cannot be loaded (numba missing, for instance)."""
+    try:
+        import qr_fast
+    except Exception as error:          # the numbers are the same without it, only slower to get
+        warnings.warn(f"qr_fast is not available, simulations use the slower Python loop ({error})")
+        return None
+    return qr_fast
 
 
 # ---------------------------------------------------------------------------
