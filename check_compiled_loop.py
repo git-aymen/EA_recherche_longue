@@ -1,9 +1,9 @@
-"""Check that the compiled loop (qr_fast.py) gives exactly the numbers of Simulator.step.
+"""Check that the compiled loop (qr_engine_compiled.py) gives exactly the numbers of Simulator.step.
 
-    python check_fast.py            less than a minute
-    python check_fast.py 50         the same with 50 seeds per case
+    python check_compiled_loop.py       less than a minute
+    python check_compiled_loop.py 50    the same with 50 seeds per case
 
-Run it after any change to the simulator or to qr_fast.py. Each case is simulated twice
+Run it after any change to the simulator or to qr_engine_compiled.py. Each case is simulated twice
 with the same seeds, once by each loop, and everything is compared to the last bit: every
 column of the recording, the book, the impact memory, the strategy's cash and counters,
 and the position in the random streams.
@@ -17,7 +17,7 @@ sys.path.insert(0, "data")
 import numpy as np
 
 import qr_engine as qe
-import qr_fast                                  # stops here, with the reason, if it is out of date
+import qr_engine_compiled                       # stops here, with the reason, if it is out of date
 from paper_repro import GridOUSignal
 from qr_engine import Impact, ImbalanceTaker, MixtureClock, OUSignal, QRParams, SignalTaker, Simulator, TWAP
 from strategy_mc import AlphaTrader
@@ -84,8 +84,8 @@ def simulate(compiled: bool, params, tables, case, seed) -> tuple:
 
 def main(n_seeds: int) -> int:
     calls = []
-    run = qr_fast.run
-    qr_fast.run = lambda *args: calls.append(run(*args)) or calls[-1]      # was the compiled loop really used?
+    run = qr_engine_compiled.run
+    qr_engine_compiled.run = lambda *args: calls.append(run(*args)) or calls[-1]   # was the compiled loop really used?
     wrong = events = 0
     seconds = [0.0, 0.0]
     for market, (params, tables) in MARKETS.items():

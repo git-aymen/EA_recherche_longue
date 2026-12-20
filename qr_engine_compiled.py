@@ -2,13 +2,13 @@
 
 This file adds no modelling. `advance` is Simulator.step, written so that it can
 be compiled, and it is meant to give exactly the same numbers: same seeds, same
-events, same waiting times, same P&L, to the last bit (check_fast.py compares
+events, same waiting times, same P&L, to the last bit (check_compiled_loop.py compares
 the two loops).
 
 To change the model: change qr_engine first. The Python code copied here has a
 fingerprint (MIRRORS below), so from then on this file refuses to load and the
 simulations use the Python loop, with a warning. Then make the same change here,
-update the fingerprint, and run check_fast.py.
+update the fingerprint, and run check_compiled_loop.py.
 
 Simulator.run calls `run` below, which does the work and returns True when it
 knows every piece of the simulation:
@@ -80,8 +80,8 @@ def _changed(module: str) -> str:
     if now == copied:
         return ""
     return (
-        f"{module} has changed since qr_fast copied it: make the same change in qr_fast, "
-        f"set its fingerprint in MIRRORS to {now}, then run check_fast.py"
+        f"{module} has changed since qr_engine_compiled copied it: make the same change in qr_engine_compiled, "
+        f"set its fingerprint in MIRRORS to {now}, then run check_compiled_loop.py"
     )
 
 

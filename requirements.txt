@@ -5,6 +5,6 @@ numpy==2.5.5
 scipy==1.18.1
 matplotlib==3.11.2
 pandas==3.1.1
-numba==0.68.1      # optional: compiled simulation loop (qr_fast.py), same numbers, faster
+numba==0.68.1      # optional: compiled simulation loop (qr_engine_compiled.py), same numbers, faster
 ipykernel==7.4.0   # to run the notebooks in VS Code or Jupyter
 nbconvert==7.17.2  # to run them from the command line: jupyter nbconvert --execute

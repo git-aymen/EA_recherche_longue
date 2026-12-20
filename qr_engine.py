@@ -430,7 +430,7 @@ class _Stream:
         return value
 
     def reserve(self, n: int, chunk: int = 0) -> np.ndarray:
-        """The current block, with at least n unused numbers from position _k on (for qr_fast)."""
+        """The current block, with at least n unused numbers from position _k on (for qr_engine_compiled)."""
         left = len(self._block) - self._k
         if left < n:
             fresh = self._draw(max(n - left, chunk, self._chunk))
@@ -973,7 +973,7 @@ class Recording:
 
 
 class _Log:
-    """Recorded rows as arrays, in blocks: where the compiled loop of qr_fast writes."""
+    """Recorded rows as arrays, in blocks: where the compiled loop of qr_engine_compiled writes."""
 
     def __init__(self):
         self.blocks = []             # [times and dts (2, capacity), other columns (16, capacity), rows used]
@@ -1027,7 +1027,7 @@ class Simulator:
     implementation); it is dropped if it is no longer possible there.
 
     step() below is the definition of the model. run() goes through a compiled
-    copy of it (qr_fast.py, needs numba) that gives the same numbers many times
+    copy of it (qr_engine_compiled.py, needs numba) that gives the same numbers many times
     faster, when it knows every object involved; otherwise it calls step() in a
     loop. Simulator.compiled = False always uses step().
     """
@@ -1063,7 +1063,7 @@ class Simulator:
         self._biased = impact is not None or signal is not None
         self._pending: Optional[Order] = None
         self._rows: list = []
-        self._log, self._setup = _Log(), None            # for qr_fast
+        self._log, self._setup = _Log(), None            # for qr_engine_compiled
         self._refill = lambda level: bisect_right(self._deep_cdf[level - 1], self._u())
         self.book.refill = self._refill
         self._initial = self._snapshot()
@@ -1245,13 +1245,13 @@ class Simulator:
 
 @lru_cache(maxsize=None)
 def load_compiled_loop():
-    """The qr_fast module, or None if it cannot be loaded (numba missing, for instance)."""
+    """The qr_engine_compiled module, or None if it cannot be loaded (numba missing, for instance)."""
     try:
-        import qr_fast
+        import qr_engine_compiled
     except Exception as error:          # the numbers are the same without it, only slower to get
-        warnings.warn(f"qr_fast is not available, simulations use the slower Python loop ({error})")
+        warnings.warn(f"qr_engine_compiled is not available, simulations use the slower Python loop ({error})")
         return None
-    return qr_fast
+    return qr_engine_compiled
 
 
 # ---------------------------------------------------------------------------
